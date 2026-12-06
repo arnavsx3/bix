@@ -1,0 +1,37 @@
+# Secrets and local environment
+.env
+.env.*
+*.pem
+
+# Terraform: state, plans and local inputs. Provider lock files are committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Packer
+packer_cache/
+manifest.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local drill scratch output (committed reports live in reports/drills/)
+.bix-local/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store

@@ -1,0 +1,128 @@
+# Bix project plan
+
+Two-region disaster recovery on AWS, with measured RTO and RPO.
+
+## Goal
+
+A booking app runs in two AWS regions. A one-click game day in GitHub Actions
+cuts the primary region off while bookings are being made. It measures how long
+users were down (RTO) and exactly which confirmed bookings were lost (RPO), then
+destroys everything.
+
+## Game day sequence
+
+1. Terraform builds both regions (expected 20–30 minutes, mostly the database
+   replica).
+2. A load generator on the GitHub Actions runner, outside AWS, makes bookings
+   with sequence numbers and probes the app every second.
+3. AWS Fault Injection Service (FIS) cuts the primary region's network.
+4. The Route 53 health check fails and traffic moves to the standby region. A
+   Step Functions workflow in the standby region promotes the read replica and
+   scales up the app servers.
+5. The load generator records the first successful read and the first
+   successful booking served by the standby region.
+6. The audit compares every confirmed booking against the promoted database.
+7. A drill report (JSON and Markdown) is written to `reports/drills/`.
+8. Terraform destroys everything. This step runs even if the drill fails.
+
+## Architecture
+
+| Layer | Services |
+|---|---|
+| Regions | Primary `ap-south-1` (Mumbai), standby `ap-southeast-1` (Singapore). Confirm prices and service availability first. |
+| Network | VPC per region across 2 AZs, public and private subnets, one NAT gateway per region |
+| Compute | EC2 Auto Scaling groups behind an ALB, TLS from ACM |
+| Images | Packer bakes golden AMIs with Ansible (app, systemd, CloudWatch agent, OS hardening) and copies them to both regions |
+| Database | RDS PostgreSQL in the primary region, cross-region read replica in the standby region |
+| Traffic | Route 53 failover routing on a subdomain of the existing domain, with health checks |
+| Failover | Step Functions in the standby region, so failover works while the primary region is down |
+| Monitoring | CloudWatch alarms (replica lag, health check, 5xx), logs, one dashboard |
+| Security | Session Manager only (no SSH), IMDSv2, least-privilege IAM roles, database in private subnets |
+| CI/CD | GitHub Actions with OIDC; `terraform plan` and tflint on PRs, manual game-day workflow, nightly cleanup |
+| Fault injection | AWS FIS network disruption on the primary subnets |
+
+## Measurements
+
+- **RTO, by phase:** detection (failure until the health check is unhealthy),
+  traffic shift (until the first request reaches the standby), database
+  promotion (until bookings succeed again), and total.
+- **RPO:** number of confirmed bookings lost, and the time window they came from.
+- **Failed requests** during the failover.
+- **Monthly standby cost** for each standby option, calculated with Infracost
+  from AWS list prices. Nothing runs for a month to produce this number.
+
+Results are reported as medians over N drills. No number is published unless a
+committed drill report produced it.
+
+## Experiments
+
+1. **Warm standby vs pilot light:** 1 app server running in the standby region
+   vs 0. Compare RTO with monthly cost.
+2. **Health check tuning:** 30 s vs 10 s request interval and different failure
+   thresholds. Measure the change in detection time.
+3. **Baked AMIs vs configuring at boot:** time for a new pilot-light server to
+   serve traffic.
+
+## Out of scope (stretch goals)
+
+- ARC Region switch orchestration (USD 70 per plan per month, prorated; only for
+  a few days if attempted).
+- Failback to the primary region. Each drill rebuilds both regions instead.
+
+## Budget
+
+**Hard ceiling: USD 45 of AWS spend for the whole project.** The account has
+about USD 190 in credits; the ceiling exists so the project cannot use most of
+them.
+
+Estimates from AWS list prices, to be checked in the AWS Pricing Calculator
+before the first deploy:
+
+| Item | Estimate |
+|---|---|
+| Running environment (2 ALBs, 2 NAT gateways, 3 small ARM instances, 2 micro RDS instances, public IPv4) | about USD 0.30 per hour, about USD 1 per 3-hour session |
+| About 20 build and debug sessions | about USD 20 |
+| About 10 recorded drills (FIS about USD 0.50 each) | about USD 10 |
+| Route 53 hosted zone and health checks | about USD 2 per month |
+| **Total** | **about USD 35–45** |
+
+Free costs: local development of the app and Ansible roles in Docker, and
+GitHub Actions minutes on a public repository.
+
+### Cost controls
+
+- AWS Budgets cost budget of USD 45 with alerts at 50%, 80% and 100% of actual
+  spend, plus a forecast alert. Configure it to exclude credits, otherwise
+  credits net the spend to zero and the alerts never fire. Alerts notify; they
+  do not stop spending.
+- The game-day workflow always runs `terraform destroy`, including on failure.
+- A nightly GitHub Actions job destroys any leftover drill environment and
+  reports tagged resources that still exist.
+- Every resource is tagged with `project=bix` and a session ID.
+
+### Account checks before the first deploy
+
+The account is on the AWS Free Tier with credits. Confirm:
+
+- Whether it is on the **Free plan** or the **Paid plan**. A Free plan account
+  closes when its credits run out or 6 months after sign-up, whichever comes
+  first, and only includes selected services
+  ([AWS docs](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html)).
+- The sign-up date, so the project finishes before any plan expiry.
+- That FIS, Step Functions, RDS cross-region read replicas and Route 53 health
+  checks are available on the account's plan in both regions.
+
+## Milestones
+
+1. **One region:** VPC, ALB, Auto Scaling, RDS, app, Packer AMI, CI checks,
+   Terraform state bucket, GitHub OIDC role, AWS Budgets.
+2. **Standby region:** second VPC, cross-region replica, Route 53 failover.
+3. **Automated failover:** Step Functions workflow and alarms.
+4. **Game day:** FIS, load generator, audit, drill reports, always-destroy,
+   nightly cleanup.
+5. **Experiments, README charts and write-up.**
+
+## Decision records
+
+Every design choice gets an ADR in `docs/adr/`, for example single-AZ RDS, one
+NAT gateway per region, and keeping the failover workflow in the standby region.
