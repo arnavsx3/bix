@@ -63,6 +63,32 @@ committed drill report produced it.
 3. **Baked AMIs vs configuring at boot:** time for a new pilot-light server to
    serve traffic.
 
+## Open decisions
+
+Each of these needs an ADR before the milestone that depends on it.
+
+1. **Failover trigger (milestone 3).** Route 53 only publishes health check
+   metrics to CloudWatch in `us-east-1`, which is the primary region. An alarm
+   there would depend on the region that is failing. Options:
+   - A probe in `us-west-1` (CloudWatch Synthetics canary or a scheduled
+     Lambda) that checks the primary endpoint, with the alarm and the Step
+     Functions trigger also in `us-west-1`.
+   - Keep the alarm in `us-east-1`. This works in drills, because FIS only
+     cuts the primary subnets and CloudWatch keeps running, but it would not
+     survive a real `us-east-1` outage.
+
+   Route 53 failover records and health checks run on the Route 53 data plane
+   and keep working without the control plane in `us-east-1`. The failover
+   path must not call the Route 53 API to change records.
+2. **What FIS cuts (milestone 4).** If FIS only disrupts the app subnets, the
+   primary database keeps replicating after the cut, and the replica catches
+   up on bookings a real region loss would lose. RPO would then look better
+   than it is. Decide which subnets are disrupted, and test whether the cut
+   stops replication to `us-west-1`.
+3. **Domain (milestone 2).** Choose the existing domain and subdomain, and
+   confirm whether its hosted zone is in this AWS account. Each region needs
+   its own ACM certificate, validated through DNS.
+
 ## Out of scope (stretch goals)
 
 - ARC Region switch orchestration (USD 70 per plan per month, prorated; only for
@@ -124,5 +150,6 @@ The account is on the AWS Free Tier with credits. Confirm:
 
 ## Decision records
 
-Every design choice gets an ADR in `docs/adr/`, for example single-AZ RDS, one
-NAT gateway per region, and keeping the failover workflow in the standby region.
+Every design choice gets an ADR in `docs/adr/`, for example the choice of
+regions, single-AZ RDS, one NAT gateway per region, and keeping the failover
+workflow in the standby region.
