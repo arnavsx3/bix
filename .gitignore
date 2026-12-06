@@ -19,7 +19,7 @@ override.tf.json
 
 # Packer
 packer_cache/
-manifest.json
+images/**/manifest.json
 
 # Python
 __pycache__/
