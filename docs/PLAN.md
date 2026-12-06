@@ -29,7 +29,7 @@ destroys everything.
 
 | Layer | Services |
 |---|---|
-| Regions | Primary `ap-south-1` (Mumbai), standby `ap-southeast-1` (Singapore). Confirm prices and service availability first. |
+| Regions | Primary `us-east-1` (N. Virginia), standby `us-west-1` (N. California). Confirm prices and service availability first. |
 | Network | VPC per region across 2 AZs, public and private subnets, one NAT gateway per region |
 | Compute | EC2 Auto Scaling groups behind an ALB, TLS from ACM |
 | Images | Packer bakes golden AMIs with Ansible (app, systemd, CloudWatch agent, OS hardening) and copies them to both regions |

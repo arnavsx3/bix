@@ -34,7 +34,7 @@ drill or test is running.
 
 | Layer | Services |
 |---|---|
-| Regions | Primary `ap-south-1` (Mumbai), standby `ap-southeast-1` (Singapore) |
+| Regions | Primary `us-east-1` (N. Virginia), standby `us-west-1` (N. California) |
 | Network | VPC per region across 2 AZs, public and private subnets, one NAT gateway per region |
 | Compute | EC2 Auto Scaling groups behind an Application Load Balancer, TLS from ACM |
 | Images | Golden AMIs built by Packer with Ansible, copied to both regions |
