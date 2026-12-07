@@ -1,0 +1,49 @@
+name: loadgen
+
+on:
+  push:
+    branches: [main]
+    paths: ["loadgen/**", "app/**", ".github/workflows/loadgen.yml"]
+  pull_request:
+    paths: ["loadgen/**", "app/**", ".github/workflows/loadgen.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: loadgen-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: loadgen
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.13.13"
+          working-directory: loadgen
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - name: Unit tests
+        run: uv run pytest -q -m "not integration"
+
+      # The integration test runs the load generator against the real app and
+      # database, so changes to either are checked together.
+      - name: Start the app
+        working-directory: app
+        run: docker compose up -d --build --wait
+      - name: Integration test
+        env:
+          BIX_LOADGEN_TEST_URL: http://localhost:8080
+        run: uv run pytest -q -m integration
+      - name: App logs on failure
+        if: failure()
+        working-directory: app
+        run: docker compose logs --no-color
