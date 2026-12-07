@@ -14,3 +14,12 @@ provider "aws" {
     tags = local.default_tags
   }
 }
+
+provider "aws" {
+  alias  = "standby"
+  region = "us-west-1"
+
+  default_tags {
+    tags = local.default_tags
+  }
+}

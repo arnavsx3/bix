@@ -69,3 +69,9 @@ variable "log_group_name" {
   type        = string
   default     = "/bix/drill/app"
 }
+
+variable "certificate_arn" {
+  description = "Validated ACM certificate for HTTPS. Null serves plain HTTP."
+  type        = string
+  default     = null
+}

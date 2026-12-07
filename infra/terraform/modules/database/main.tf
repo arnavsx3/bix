@@ -1,5 +1,8 @@
-# The primary PostgreSQL database for one region, single-AZ (ADR 0005), and
-# the SSM parameters the app servers read at boot (ADR 0007).
+# One region's PostgreSQL database, single-AZ (ADR 0005), and the SSM
+# parameters the app servers read at boot (ADR 0007).
+#
+# With replicate_source_db set, the database is an encrypted cross-region
+# read replica of that source instead (ADR 0014).
 
 terraform {
   required_version = ">= 1.11"
@@ -17,6 +20,17 @@ data "aws_region" "current" {}
 data "aws_partition" "current" {}
 
 data "aws_caller_identity" "current" {}
+
+locals {
+  is_replica = var.replicate_source_db != null
+}
+
+# A cross-region replica of an encrypted database must name a KMS key in its
+# own region. The AWS managed RDS key needs no key policy of our own.
+data "aws_kms_alias" "rds" {
+  count = local.is_replica ? 1 : 0
+  name  = "alias/aws/rds"
+}
 
 resource "aws_db_subnet_group" "this" {
   name       = var.name
@@ -50,19 +64,23 @@ resource "aws_db_parameter_group" "this" {
 }
 
 resource "aws_db_instance" "this" {
-  identifier     = var.name
-  engine         = "postgres"
-  engine_version = var.engine_version
-  instance_class = var.instance_class
+  identifier          = var.name
+  replicate_source_db = var.replicate_source_db
+  instance_class      = var.instance_class
 
-  allocated_storage = 20
+  # A replica inherits the engine, storage, database name and credentials
+  # from its source, so these are set only on a primary.
+  engine            = local.is_replica ? null : "postgres"
+  engine_version    = local.is_replica ? null : var.engine_version
+  allocated_storage = local.is_replica ? null : 20
+  db_name           = local.is_replica ? null : var.db_name
+  username          = local.is_replica ? null : var.username
+  password          = local.is_replica ? null : var.password
+
   storage_type      = "gp3"
   storage_encrypted = true
-
-  db_name  = var.db_name
-  username = var.username
-  password = var.password
-  port     = 5432
+  kms_key_id        = local.is_replica ? data.aws_kms_alias.rds[0].target_key_arn : null
+  port              = 5432
 
   db_subnet_group_name   = aws_db_subnet_group.this.name
   vpc_security_group_ids = [aws_security_group.db.id]
@@ -70,8 +88,9 @@ resource "aws_db_instance" "this" {
   publicly_accessible    = false
   multi_az               = false
 
-  # Cross-region read replicas need automated backups on the source.
-  backup_retention_period  = 1
+  # Cross-region read replicas need automated backups on the source. The
+  # replica gets backups when it is promoted (failover workflow).
+  backup_retention_period  = local.is_replica ? 0 : 1
   delete_automated_backups = true
   skip_final_snapshot      = true
   deletion_protection      = false
@@ -102,4 +121,24 @@ resource "aws_ssm_parameter" "password" {
   name  = "${local.parameter_prefix}/password"
   type  = "SecureString"
   value = var.password
+}
+
+# Replica lag in seconds, as RDS reports it. Only on a replica.
+resource "aws_cloudwatch_metric_alarm" "replica_lag" {
+  count               = local.is_replica ? 1 : 0
+  alarm_name          = "${var.name}-replica-lag"
+  alarm_description   = "Cross-region replica is more than ${var.replica_lag_alarm_s} seconds behind the primary."
+  namespace           = "AWS/RDS"
+  metric_name         = "ReplicaLag"
+  dimensions          = { DBInstanceIdentifier = aws_db_instance.this.identifier }
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 5
+  datapoints_to_alarm = 3
+  threshold           = var.replica_lag_alarm_s
+  comparison_operator = "GreaterThanThreshold"
+  # After promotion the metric stops; that is not a problem.
+  treat_missing_data = "notBreaching"
+  alarm_actions      = var.alarm_actions
+  ok_actions         = var.alarm_actions
 }

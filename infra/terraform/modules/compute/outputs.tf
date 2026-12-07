@@ -23,3 +23,8 @@ output "target_group_arn_suffix" {
 output "asg_name" {
   value = aws_autoscaling_group.app.name
 }
+
+output "asg_arn" {
+  description = "For the failover workflow's IAM policy."
+  value       = aws_autoscaling_group.app.arn
+}

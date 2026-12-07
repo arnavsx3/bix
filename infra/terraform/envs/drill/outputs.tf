@@ -3,16 +3,37 @@ output "session_id" {
 }
 
 output "primary_url" {
-  description = "The app in the primary region, through its ALB. Plain HTTP until milestone 2 adds TLS."
-  value       = "http://${module.compute_primary.alb_dns_name}"
+  description = "The primary region. HTTPS on its own name once DNS is enabled, otherwise plain HTTP on the ALB."
+  value       = local.dns ? module.dns[0].primary_url : "http://${module.compute_primary.alb_dns_name}"
+}
+
+output "standby_url" {
+  value = var.enable_standby ? (local.dns ? module.dns[0].standby_url : "http://${module.compute_standby[0].alb_dns_name}") : null
+}
+
+output "app_url" {
+  description = "The failover name users and the load generator use. Null until DNS is enabled."
+  value       = local.dns ? module.dns[0].app_url : null
+}
+
+output "health_check_id" {
+  value = local.dns ? module.dns[0].health_check_id : null
+}
+
+output "primary_ami_id" {
+  value = local.primary_ami
 }
 
 output "primary_asg_name" {
   value = module.compute_primary.asg_name
 }
 
-output "primary_ami_id" {
-  value = local.primary_ami
+output "standby_asg_name" {
+  value = var.enable_standby ? module.compute_standby[0].asg_name : null
+}
+
+output "standby_db_identifier" {
+  value = var.enable_standby ? module.database_standby[0].identifier : null
 }
 
 output "primary_fault_acl_id" {

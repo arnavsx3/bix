@@ -20,3 +20,7 @@ output "parameter_path_arn" {
   description = "ARN pattern for the parameter path, for ssm:GetParametersByPath."
   value       = "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter${local.parameter_prefix}"
 }
+
+output "is_replica" {
+  value = local.is_replica
+}

@@ -39,7 +39,7 @@ variable "username" {
 }
 
 variable "password" {
-  description = "Master password. Generated in the environment so every region gets the same value."
+  description = "Master password. Generated in the environment so every region gets the same value. A replica inherits it and only stores it in SSM."
   type        = string
   sensitive   = true
 }
@@ -48,4 +48,22 @@ variable "parameter_prefix" {
   description = "SSM path the app servers read their settings from."
   type        = string
   default     = "/bix/drill"
+}
+
+variable "replicate_source_db" {
+  description = "ARN of the source database. Set to make this a cross-region read replica."
+  type        = string
+  default     = null
+}
+
+variable "replica_lag_alarm_s" {
+  description = "Replica lag, in seconds, that raises the replica lag alarm."
+  type        = number
+  default     = 60
+}
+
+variable "alarm_actions" {
+  description = "SNS topics notified by this module's alarms."
+  type        = list(string)
+  default     = []
 }

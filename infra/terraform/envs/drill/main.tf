@@ -1,11 +1,14 @@
-# The drill environment. Milestone 1 builds the primary region only;
-# milestone 2 adds the standby region with the same modules.
+# The drill environment: the primary region, and the standby region with a
+# cross-region read replica. With subdomain set, DNS, TLS and Route 53
+# failover are added on top.
 
 data "aws_iam_policy" "boundary" {
   provider = aws.primary
   name     = "bix-workload-boundary"
 }
 
+# The newest golden AMI. Packer copies it to the standby region under the
+# same name, so each region looks it up by name.
 data "aws_ami" "app_primary" {
   provider    = aws.primary
   count       = var.ami_id == "" ? 1 : 0
@@ -23,12 +26,46 @@ data "aws_ami" "app_primary" {
   }
 }
 
-locals {
-  primary_ami = var.ami_id != "" ? var.ami_id : data.aws_ami.app_primary[0].id
+data "aws_ami" "app_standby" {
+  provider = aws.standby
+  count    = var.enable_standby ? 1 : 0
+  owners   = ["self"]
+
+  filter {
+    name   = "name"
+    values = [local.primary_ami_name]
+  }
+
+  filter {
+    name   = "state"
+    values = ["available"]
+  }
 }
 
-# Generated once per environment and shared by every region, so the standby
-# replica (milestone 2) has the same credentials (ADR 0007).
+data "aws_ami" "chosen_primary" {
+  provider = aws.primary
+  owners   = ["self"]
+
+  filter {
+    name   = "image-id"
+    values = [local.primary_ami]
+  }
+}
+
+data "aws_route53_zone" "project" {
+  provider     = aws.primary
+  count        = local.dns ? 1 : 0
+  name         = var.subdomain
+  private_zone = false
+}
+
+locals {
+  dns              = var.enable_standby && var.subdomain != ""
+  primary_ami      = var.ami_id != "" ? var.ami_id : data.aws_ami.app_primary[0].id
+  primary_ami_name = data.aws_ami.chosen_primary.name
+}
+
+# Generated once per environment. The replica inherits it (ADR 0007).
 resource "random_password" "db" {
   length  = 32
   special = false
@@ -63,6 +100,7 @@ module "compute_primary" {
   permissions_boundary_arn = data.aws_iam_policy.boundary.arn
   parameter_path_arn       = module.database_primary.parameter_path_arn
   parameter_arns           = module.database_primary.parameter_arns
+  certificate_arn          = local.dns ? module.dns[0].primary_certificate_arn : null
 }
 
 module "database_primary" {
@@ -74,4 +112,71 @@ module "database_primary" {
   subnet_ids            = module.network_primary.db_subnet_ids
   app_security_group_id = module.compute_primary.app_security_group_id
   password              = random_password.db.result
+}
+
+# ---------------------------------------------------------------- standby region
+
+module "network_standby" {
+  source    = "../../modules/network"
+  providers = { aws = aws.standby }
+  count     = var.enable_standby ? 1 : 0
+
+  name = "bix-standby"
+  cidr = "10.20.0.0/16"
+  # The only two AZs this account has in us-west-1 (ADR 0001).
+  azs = ["us-west-1a", "us-west-1c"]
+}
+
+module "compute_standby" {
+  source    = "../../modules/compute"
+  providers = { aws = aws.standby }
+  count     = var.enable_standby ? 1 : 0
+
+  name              = "bix-standby"
+  vpc_id            = module.network_standby[0].vpc_id
+  vpc_cidr          = module.network_standby[0].vpc_cidr
+  public_subnet_ids = module.network_standby[0].public_subnet_ids
+  app_subnet_ids    = module.network_standby[0].app_subnet_ids
+  ami_id            = data.aws_ami.app_standby[0].id
+  instance_type     = var.instance_type
+  # min_size follows the count, so pilot light really runs nothing. The
+  # failover workflow raises min, desired and max together.
+  min_size                 = var.standby_app_count
+  max_size                 = var.standby_failover_app_count + 1
+  desired_capacity         = var.standby_app_count
+  permissions_boundary_arn = data.aws_iam_policy.boundary.arn
+  parameter_path_arn       = module.database_standby[0].parameter_path_arn
+  parameter_arns           = module.database_standby[0].parameter_arns
+  certificate_arn          = local.dns ? module.dns[0].standby_certificate_arn : null
+}
+
+module "database_standby" {
+  source    = "../../modules/database"
+  providers = { aws = aws.standby }
+  count     = var.enable_standby ? 1 : 0
+
+  name                  = "bix-standby"
+  vpc_id                = module.network_standby[0].vpc_id
+  subnet_ids            = module.network_standby[0].db_subnet_ids
+  app_security_group_id = module.compute_standby[0].app_security_group_id
+  replicate_source_db   = module.database_primary.instance_arn
+  # Stored in the standby's SSM only; the replica inherits the real one.
+  password = random_password.db.result
+}
+
+# ---------------------------------------------------------------- DNS and failover routing
+
+module "dns" {
+  source    = "../../modules/dns"
+  providers = { aws.primary = aws.primary, aws.standby = aws.standby }
+  count     = local.dns ? 1 : 0
+
+  subdomain                      = var.subdomain
+  zone_id                        = data.aws_route53_zone.project[0].zone_id
+  primary_alb_dns_name           = module.compute_primary.alb_dns_name
+  primary_alb_zone_id            = module.compute_primary.alb_zone_id
+  standby_alb_dns_name           = module.compute_standby[0].alb_dns_name
+  standby_alb_zone_id            = module.compute_standby[0].alb_zone_id
+  health_check_interval          = var.health_check_interval
+  health_check_failure_threshold = var.health_check_failure_threshold
 }

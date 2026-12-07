@@ -1,5 +1,8 @@
 # One region's app tier: an internet-facing ALB and an Auto Scaling group of
 # app servers on the golden AMI, with a least-privilege instance role.
+#
+# With certificate_arn set, the ALB serves HTTPS and redirects HTTP to it.
+# Without it, the ALB serves plain HTTP (milestone 1, before the domain).
 
 terraform {
   required_version = ">= 1.11"
@@ -21,6 +24,7 @@ data "aws_default_tags" "current" {}
 locals {
   region = data.aws_region.current.region
   tags   = data.aws_default_tags.current.tags
+  tls    = var.certificate_arn != null
 }
 
 # ---------------------------------------------------------------- security groups
@@ -39,6 +43,16 @@ resource "aws_vpc_security_group_ingress_rule" "alb_http" {
   ip_protocol       = "tcp"
   from_port         = 80
   to_port           = 80
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_https" {
+  count             = local.tls ? 1 : 0
+  security_group_id = aws_security_group.alb.id
+  description       = "HTTPS from anywhere"
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
 }
 
 resource "aws_vpc_security_group_egress_rule" "alb_to_app" {
@@ -120,6 +134,29 @@ resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.this.arn
   port              = 80
   protocol          = "HTTP"
+
+  default_action {
+    type             = local.tls ? "redirect" : "forward"
+    target_group_arn = local.tls ? null : aws_lb_target_group.app.arn
+
+    dynamic "redirect" {
+      for_each = local.tls ? [1] : []
+      content {
+        port        = "443"
+        protocol    = "HTTPS"
+        status_code = "HTTP_301"
+      }
+    }
+  }
+}
+
+resource "aws_lb_listener" "https" {
+  count             = local.tls ? 1 : 0
+  load_balancer_arn = aws_lb.this.arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = var.certificate_arn
 
   default_action {
     type             = "forward"
