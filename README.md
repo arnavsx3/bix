@@ -73,6 +73,7 @@ bix/
 ├── docs/
 │   ├── PLAN.md          # project plan
 │   ├── adr/             # architecture decision records
+│   ├── milestones/      # build plan for each milestone
 │   └── runbooks/        # failover and cleanup runbooks
 └── .github/workflows/   # CI, game day and nightly cleanup
 ```
