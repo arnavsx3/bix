@@ -1,0 +1,92 @@
+"""Run with: uv run --with matplotlib --with pytest pytest scripts/tests"""
+
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+spec = importlib.util.spec_from_file_location(
+    "summarize", Path(__file__).parent.parent / "summarize.py"
+)
+summarize = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(summarize)
+
+
+def report(
+    drill_id, mode="warm", interval=30, threshold=3, total=300.0, lost=2, bound="exact"
+):
+    return {
+        "schema_version": 1,
+        "drill_id": drill_id,
+        "meta": {
+            "settings": {
+                "standby_mode": mode,
+                "health_check_interval_s": interval,
+                "failure_threshold": threshold,
+            }
+        },
+        "rto": {
+            "detection_s": 40.0,
+            "traffic_shift_s": 100.0,
+            "read_recovery_s": 101.0,
+            "write_recovery_s": total,
+            "total_s": total,
+        },
+        "rpo": {"lost_bookings": lost, "bound": bound},
+        "requests": {"failed_bookings": 1000},
+    }
+
+
+@pytest.fixture
+def reports_dir(tmp_path):
+    d = tmp_path / "reports"
+    d.mkdir()
+    for r in [
+        report("a1", total=300),
+        report("a2", total=320),
+        report("a3", total=None),
+        report("b1", mode="pilot", total=500, lost=5, bound="lower_bound"),
+    ]:
+        (d / f"2026-12-10-{r['drill_id']}.json").write_text(json.dumps(r))
+    (d / "2026-12-10-a1.md").write_text("ignored")
+    return d
+
+
+def test_groups_and_medians(reports_dir):
+    summary = summarize.summarise(summarize.load_reports(reports_dir))
+    groups = {g.label: s for g, s in summary.items()}
+    warm = groups["warm, 30 s x 3"]
+    assert warm["drills"] == 3
+    assert warm["recovered"] == 2
+    total = warm["phases"]["write_recovery_s"]
+    assert (total.median, total.low, total.high, total.n) == (310, 300, 320, 2)
+    assert groups["pilot, 30 s x 3"]["lower_bound"] is True
+
+
+def test_markdown(reports_dir):
+    md = summarize.render_markdown(
+        summarize.summarise(summarize.load_reports(reports_dir))
+    )
+    assert "| warm, 30 s x 3 | 3 (1 did not recover) |" in md
+    assert "310.0 (300.0-320.0)" in md
+    assert "5 (5-5) (lower bound)" in md
+    assert "[2026-12-10-a1.json](../../reports/drills/2026-12-10-a1.json)" in md
+
+
+def test_no_reports(tmp_path):
+    md = summarize.render_markdown(summarize.summarise([]))
+    assert "No drill reports yet" in md
+
+
+def test_output_is_reproducible(reports_dir, tmp_path):
+    out1, out2 = tmp_path / "o1", tmp_path / "o2"
+    for out in (out1, out2):
+        summarize.main(["--reports", str(reports_dir), "--out", str(out)])
+    for name in ("README.md", "rto.svg", "rpo.svg"):
+        assert (out1 / name).read_bytes() == (out2 / name).read_bytes(), name
+
+
+def test_skips_unknown_schema(tmp_path):
+    (tmp_path / "x.json").write_text(json.dumps({"schema_version": 99}))
+    assert summarize.load_reports(tmp_path) == []

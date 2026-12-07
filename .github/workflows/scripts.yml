@@ -22,4 +22,4 @@ jobs:
           version: "0.13.13"
       - run: uvx ruff@0.17.6 check scripts/
       - run: uvx ruff@0.17.6 format --check scripts/
-      - run: uv run --with boto3 --with pytest pytest -q -p no:cacheprovider scripts/tests
+      - run: uv run --with boto3 --with matplotlib --with pytest pytest -q -p no:cacheprovider scripts/tests
