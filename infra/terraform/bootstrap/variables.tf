@@ -33,3 +33,14 @@ variable "allow_state_bucket_destroy" {
   type        = bool
   default     = false
 }
+
+variable "subdomain" {
+  description = "Subdomain delegated to Route 53 for the drills, for example bix.example.com. Empty means no hosted zone yet."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.subdomain == "" || can(regex("^([a-z0-9-]+\\.)+[a-z]{2,}$", var.subdomain))
+    error_message = "subdomain must be a lowercase DNS name such as bix.example.com."
+  }
+}

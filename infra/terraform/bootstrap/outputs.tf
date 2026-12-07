@@ -17,3 +17,13 @@ output "permissions_boundary_arn" {
   description = "Boundary that every workload role must carry."
   value       = aws_iam_policy.boundary.arn
 }
+
+output "hosted_zone_id" {
+  description = "Route 53 zone for the subdomain, or null before one is chosen."
+  value       = one(aws_route53_zone.project[*].zone_id)
+}
+
+output "name_servers" {
+  description = "Add these as NS records for the subdomain at the parent domain's DNS provider."
+  value       = one(aws_route53_zone.project[*].name_servers)
+}

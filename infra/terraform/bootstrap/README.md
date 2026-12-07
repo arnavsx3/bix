@@ -33,6 +33,19 @@ gh variable set AWS_PLAN_ROLE_ARN  --body "$(terraform output -raw plan_role_arn
 gh variable set AWS_DEPLOY_ROLE_ARN --body "$(terraform output -raw deploy_role_arn)"
 ```
 
+## Delegating the subdomain (milestone 2)
+
+Once the subdomain is chosen (ADR 0013), apply with it, then add the printed
+name servers as four NS records for the subdomain at the parent domain's DNS
+provider:
+
+```bash
+terraform plan -var subdomain=bix.example.com -out=bootstrap.tfplan
+terraform apply bootstrap.tfplan
+terraform output name_servers
+dig +short NS bix.example.com    # must list the same name servers
+```
+
 ## Later changes
 
 ```bash
