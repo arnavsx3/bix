@@ -1,0 +1,138 @@
+- name: Install Python and tools
+  ansible.builtin.dnf:
+    name:
+      - python3.13
+      - logrotate
+      - tar
+      - gzip
+    state: present
+
+- name: Download uv
+  ansible.builtin.get_url:
+    url: "https://github.com/astral-sh/uv/releases/download/{{ bix_uv_version }}/uv-{{ ansible_architecture }}-unknown-linux-gnu.tar.gz"
+    dest: "/tmp/uv-{{ bix_uv_version }}.tar.gz"
+    checksum: "sha256:{{ bix_uv_sha256[ansible_architecture] }}"
+    mode: "0644"
+
+- name: Install uv
+  ansible.builtin.unarchive:
+    src: "/tmp/uv-{{ bix_uv_version }}.tar.gz"
+    dest: /usr/local/bin
+    remote_src: true
+    extra_opts: [--strip-components=1]
+    include:
+      - "uv-{{ ansible_architecture }}-unknown-linux-gnu/uv"
+    creates: /usr/local/bin/uv
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create the app user
+  ansible.builtin.user:
+    name: bix
+    system: true
+    shell: /sbin/nologin
+    create_home: false
+    home: /nonexistent
+
+- name: Create directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /opt/bix, mode: "0755" }
+    - { path: /opt/bix/app, mode: "0755" }
+    - { path: /usr/local/libexec/bix, mode: "0755" }
+    - { path: /etc/bix, group: bix, mode: "0750" }
+    - { path: /var/log/bix, owner: bix, group: bix, mode: "0750" }
+
+- name: Find the built wheel
+  ansible.builtin.find:
+    paths: "{{ bix_build_dir }}"
+    patterns: "bix_app-*.whl"
+  delegate_to: localhost
+  become: false
+  register: bix_wheels
+
+- name: Fail unless exactly one wheel was built
+  ansible.builtin.assert:
+    that: bix_wheels.matched == 1
+    fail_msg: "Expected one wheel in {{ bix_build_dir }}, found {{ bix_wheels.matched }}"
+
+- name: Copy the project files, lockfile and wheel
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /opt/bix/app/
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - "{{ bix_app_src }}/pyproject.toml"
+    - "{{ bix_app_src }}/uv.lock"
+    - "{{ bix_wheels.files[0].path }}"
+
+# Installs exactly the versions in uv.lock, using the system Python 3.13.
+# --inexact keeps the app wheel, which the next task installs, from being
+# removed as an extra package on every run.
+- name: Install locked dependencies
+  ansible.builtin.command:
+    cmd: uv sync --locked --no-dev --no-install-project --inexact --compile-bytecode
+    chdir: /opt/bix/app
+  environment: &bix_uv_env
+    UV_PROJECT_ENVIRONMENT: /opt/bix/venv
+    UV_PYTHON: /usr/bin/python3.13
+    UV_PYTHON_DOWNLOADS: never
+    UV_NO_CACHE: "1"
+  register: bix_uv_sync
+  changed_when: bix_uv_sync.stderr is search('^ *(Installed|Uninstalled) ', multiline=True)
+
+- name: Install the app
+  ansible.builtin.command:
+    cmd: >-
+      uv pip install --python /opt/bix/venv/bin/python --no-deps --compile-bytecode
+      /opt/bix/app/{{ bix_wheels.files[0].path | basename }}
+  environment: *bix_uv_env
+  register: bix_uv_app
+  changed_when: bix_uv_app.stderr is search('^ *(Installed|Uninstalled) ', multiline=True)
+
+- name: Install the boot-time config script
+  ansible.builtin.copy:
+    src: write-env
+    dest: /usr/local/libexec/bix/write-env
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install systemd units
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - bix-config.service
+    - bix-app.service
+  notify: Reload systemd
+
+- name: Install log rotation for the app log
+  ansible.builtin.copy:
+    src: logrotate-bix
+    dest: /etc/logrotate.d/bix
+    owner: root
+    group: root
+    mode: "0644"
+
+# Enabled, not started: the database settings only exist at boot of a real
+# app server.
+- name: Enable the app on boot
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+  loop:
+    - bix-config.service
+    - bix-app.service
+  when: not bix_in_container

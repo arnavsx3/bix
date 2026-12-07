@@ -1,0 +1,50 @@
+- name: Apply security updates
+  ansible.builtin.dnf:
+    name: "*"
+    security: true
+    state: latest  # noqa package-latest
+    update_only: true
+
+- name: Ensure the sysctl drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/sysctl.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install kernel network hardening settings
+  ansible.builtin.copy:
+    src: 90-bix-hardening.conf
+    dest: /etc/sysctl.d/90-bix-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Apply sysctl settings
+
+- name: Check which services are installed
+  ansible.builtin.service_facts:
+  when: not bix_in_container
+
+# Access is through Session Manager only. sshd is disabled, not stopped,
+# because Packer is connected over SSH while this runs.
+- name: Disable sshd on boot
+  ansible.builtin.systemd_service:
+    name: sshd
+    enabled: false
+  when: not bix_in_container and 'sshd.service' in ansible_facts.services
+
+- name: Enable the SSM agent
+  ansible.builtin.systemd_service:
+    name: amazon-ssm-agent
+    enabled: true
+  when: not bix_in_container and 'amazon-ssm-agent.service' in ansible_facts.services
+
+- name: Restrict cron and at to root
+  ansible.builtin.copy:
+    content: "root\n"
+    dest: "/etc/{{ item }}.allow"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: [cron, at]

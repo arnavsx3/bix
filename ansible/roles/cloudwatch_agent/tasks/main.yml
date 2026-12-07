@@ -1,0 +1,51 @@
+- name: Install the CloudWatch agent
+  ansible.builtin.dnf:
+    name: amazon-cloudwatch-agent
+    state: present
+
+- name: Install the agent configuration
+  ansible.builtin.copy:
+    src: amazon-cloudwatch-agent.json
+    dest: /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+    owner: root
+    group: root
+    mode: "0644"
+  register: bix_cwagent_config
+
+# The agent reads the log file as its own user, cwagent, so it needs read
+# access to the app's log directory.
+- name: Let the agent read the app log
+  ansible.posix.acl:
+    path: /var/log/bix
+    entity: cwagent
+    etype: user
+    permissions: rx
+    recursive: false
+    state: present
+  when: not bix_in_container
+
+- name: Let the agent read new app log files
+  ansible.posix.acl:
+    path: /var/log/bix
+    entity: cwagent
+    etype: user
+    permissions: r
+    default: true
+    state: present
+  when: not bix_in_container
+
+# Translates the JSON into the agent's TOML without starting it. The agent
+# starts on the next boot, on a real app server, where the log group exists.
+- name: Load the agent configuration
+  ansible.builtin.command: >-
+    /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl
+    -a fetch-config -m ec2
+    -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+  when: bix_cwagent_config.changed and not bix_in_container
+  changed_when: true
+
+- name: Enable the agent on boot
+  ansible.builtin.systemd_service:
+    name: amazon-cloudwatch-agent
+    enabled: true
+  when: not bix_in_container

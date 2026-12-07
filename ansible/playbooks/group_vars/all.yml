@@ -1,0 +1,2 @@
+# True when the roles run in a local test container, which has no systemd.
+bix_in_container: "{{ ansible_virtualization_type | default('') in ['docker', 'container', 'podman'] }}"

@@ -1,0 +1,41 @@
+[Unit]
+Description=Bix booking API
+Requires=bix-config.service
+After=bix-config.service network-online.target
+
+[Service]
+User=bix
+Group=bix
+EnvironmentFile=/etc/bix/app.env
+ExecStart=/opt/bix/venv/bin/uvicorn bix_app.main:app --host 0.0.0.0 --port 8080 --timeout-graceful-shutdown 5
+StandardOutput=append:/var/log/bix/app.log
+StandardError=append:/var/log/bix/app.log
+Restart=always
+RestartSec=2
+
+# Sandboxing
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/log/bix
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

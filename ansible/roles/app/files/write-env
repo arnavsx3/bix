@@ -1,0 +1,57 @@
+#!/bin/bash
+# Writes /etc/bix/app.env at boot, from instance metadata (IMDSv2) and SSM
+# Parameter Store in the instance's own region. Run by bix-config.service.
+#
+# Parameters read, under BIX_PARAM_PREFIX (default /bix/drill):
+#   db/host db/port db/name db/user db/password (SecureString)
+set -euo pipefail
+
+PREFIX="${BIX_PARAM_PREFIX:-/bix/drill}"
+OUT=/etc/bix/app.env
+IMDS=http://169.254.169.254/latest
+
+token=$(curl -sf --retry 5 --retry-connrefused -X PUT \
+  -H "X-aws-ec2-metadata-token-ttl-seconds: 300" "$IMDS/api/token")
+imds() { curl -sf --retry 5 -H "X-aws-ec2-metadata-token: $token" "$IMDS/$1"; }
+
+region=$(imds meta-data/placement/region)
+instance_id=$(imds meta-data/instance-id)
+
+# The NAT gateway or SSM endpoint can take a moment after boot.
+for attempt in $(seq 1 30); do
+  if params=$(aws ssm get-parameters-by-path --region "$region" \
+      --path "$PREFIX/db" --with-decryption \
+      --query 'Parameters[].[Name,Value]' --output text 2>/tmp/bix-ssm.err); then
+    [ -n "$params" ] && break
+  fi
+  echo "attempt $attempt: SSM parameters not available yet: $(cat /tmp/bix-ssm.err)" >&2
+  sleep 2
+done
+rm -f /tmp/bix-ssm.err
+[ -n "${params:-}" ] || { echo "no parameters under $PREFIX/db" >&2; exit 1; }
+
+value() {
+  awk -F'\t' -v name="$PREFIX/db/$1" '$1 == name { print $2 }' <<<"$params"
+}
+
+for key in host port name user password; do
+  [ -n "$(value "$key")" ] || { echo "missing parameter $PREFIX/db/$key" >&2; exit 1; }
+done
+
+tmp=$(mktemp /etc/bix/app.env.XXXXXX)
+trap 'rm -f "$tmp"' EXIT
+{
+  echo "BIX_REGION=$region"
+  echo "BIX_INSTANCE_ID=$instance_id"
+  echo "BIX_DB_HOST=$(value host)"
+  echo "BIX_DB_PORT=$(value port)"
+  echo "BIX_DB_NAME=$(value name)"
+  echo "BIX_DB_USER=$(value user)"
+  echo "BIX_DB_PASSWORD=$(value password)"
+  echo "BIX_DB_SSLMODE=require"
+} >"$tmp"
+chown root:bix "$tmp"
+chmod 0640 "$tmp"
+mv "$tmp" "$OUT"
+trap - EXIT
+echo "wrote $OUT for $instance_id in $region"

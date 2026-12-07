@@ -1,0 +1,37 @@
+# Configures an Amazon Linux 2023 host as a Bix app server. Packer runs this
+# to bake the golden AMI. scripts/test-ansible.sh runs it against a local
+# container.
+
+- name: Build the app wheel on the control machine
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    app_src: "{{ playbook_dir }}/../../app"
+    build_dir: "{{ playbook_dir }}/../.build"
+  tasks:
+    - name: Remove old build output
+      ansible.builtin.file:
+        path: "{{ build_dir }}"
+        state: absent
+      changed_when: false
+
+    - name: Build the wheel
+      ansible.builtin.command:
+        cmd: uv build --wheel --out-dir {{ build_dir }}
+        chdir: "{{ app_src }}"
+      changed_when: false
+
+- name: Configure the app server
+  hosts: all:!localhost
+  become: true
+  vars:
+    bix_app_src: "{{ playbook_dir }}/../../app"
+    bix_build_dir: "{{ playbook_dir }}/../.build"
+    # The system Python, which has the dnf bindings Ansible's dnf module
+    # needs. Discovery would otherwise pick python3.13 once it is installed.
+    ansible_python_interpreter: /usr/bin/python3
+  roles:
+    - hardening
+    - app
+    - cloudwatch_agent

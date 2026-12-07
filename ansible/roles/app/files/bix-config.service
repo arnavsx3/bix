@@ -1,0 +1,14 @@
+[Unit]
+Description=Write Bix app settings from instance metadata and SSM
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/libexec/bix/write-env
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
