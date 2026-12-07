@@ -1,0 +1,94 @@
+name: nightly-cleanup
+
+# Destroys a forgotten drill environment, prunes old golden AMIs, and fails
+# if anything tagged project=bix is left outside the long-lived stacks.
+
+on:
+  schedule:
+    # 21:30 UTC is 03:00 in India, when nobody is running a session.
+    - cron: "30 21 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Destroy even if the drill state changed in the last 3 hours"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Shares the game day's group, so it waits for a running drill to finish.
+concurrency:
+  group: drill-environment
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  TERRAFORM_VERSION: "1.16.6"
+  UV_VERSION: "0.13.13"
+  TF_VAR_session_id: nightly-cleanup
+  TF_VAR_subdomain: ${{ vars.BIX_SUBDOMAIN }}
+
+jobs:
+  cleanup:
+    if: vars.AWS_DEPLOY_ROLE_ARN != '' && vars.TF_STATE_BUCKET != ''
+    runs-on: ubuntu-latest
+    environment: drill
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: bix-nightly-${{ github.run_id }}
+          role-duration-seconds: 3600
+          aws-region: us-west-1
+
+      - name: terraform init
+        working-directory: infra/terraform/envs/drill
+        run: terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+
+      # A session from a laptop also writes this state. If it changed in the
+      # last 3 hours, someone may still be using it, so only report.
+      - name: Destroy a leftover drill environment
+        working-directory: infra/terraform/envs/drill
+        env:
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          count=$(terraform state list | wc -l)
+          echo "resources in drill state: $count"
+          [ "$count" -eq 0 ] && exit 0
+          modified=$(aws s3api head-object --bucket "${{ vars.TF_STATE_BUCKET }}" \
+            --key drill/terraform.tfstate --query LastModified --output text)
+          age=$(( $(date +%s) - $(date -d "$modified" +%s) ))
+          echo "state last changed $((age / 60)) minutes ago"
+          if [ "$age" -lt 10800 ] && [ "$FORCE" != "true" ]; then
+            echo "::warning::drill environment changed less than 3 hours ago; not destroying"
+            exit 0
+          fi
+          for attempt in 1 2 3; do
+            terraform destroy -auto-approve -lock-timeout=5m && exit 0
+            echo "destroy attempt $attempt failed; retrying in 60 s"
+            sleep 60
+          done
+          exit 1
+
+      - name: Prune golden AMIs, keeping the newest 2
+        run: uv run scripts/cleanup.py prune-amis --keep 2
+
+      - name: Fail if drill resources are left
+        run: uv run scripts/cleanup.py leftovers

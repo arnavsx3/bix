@@ -1,0 +1,227 @@
+name: game-day
+
+# One click: build both regions, run a drill, open a PR with the report, and
+# destroy everything, even when an earlier step fails (docs/PLAN.md).
+#
+# Needs the repository variables from the bootstrap stack (TF_STATE_BUCKET,
+# AWS_DEPLOY_ROLE_ARN), BIX_SUBDOMAIN, a golden AMI, and the GitHub
+# environment `drill`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      standby_mode:
+        description: "warm (1 standby server) or pilot (0)"
+        type: choice
+        options: [warm, pilot]
+        default: warm
+      health_check_interval:
+        description: "Route 53 and standby probe interval, seconds"
+        type: choice
+        options: ["30", "10"]
+        default: "30"
+      failure_threshold:
+        description: "Failed checks before the primary counts as down (1-10)"
+        type: string
+        default: "3"
+      rate:
+        description: "Bookings per second"
+        type: string
+        default: "5"
+
+permissions:
+  contents: read
+
+# One drill environment at a time (ADR 0004). The nightly cleanup uses the
+# same group, so it never destroys a drill in progress.
+concurrency:
+  group: drill-environment
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  TERRAFORM_VERSION: "1.16.6"
+  UV_VERSION: "0.13.13"
+  DRILL_ID: gd-${{ github.run_id }}-${{ github.run_attempt }}
+  TF_VAR_session_id: gd-${{ github.run_id }}-${{ github.run_attempt }}
+  TF_VAR_subdomain: ${{ vars.BIX_SUBDOMAIN }}
+  TF_VAR_standby_app_count: ${{ inputs.standby_mode == 'warm' && '1' || '0' }}
+  TF_VAR_health_check_interval: ${{ inputs.health_check_interval }}
+  TF_VAR_health_check_failure_threshold: ${{ inputs.failure_threshold }}
+
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    environment: drill
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: infra/terraform/envs/drill
+    steps:
+      - name: Check inputs and configuration
+        working-directory: .
+        env:
+          THRESHOLD: ${{ inputs.failure_threshold }}
+          RATE: ${{ inputs.rate }}
+        run: |
+          [[ "$THRESHOLD" =~ ^([1-9]|10)$ ]] || { echo "failure_threshold must be 1-10"; exit 1; }
+          [[ "$RATE" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "rate must be a number"; exit 1; }
+          [ -n "${{ vars.BIX_SUBDOMAIN }}" ] || { echo "set the BIX_SUBDOMAIN repository variable"; exit 1; }
+          [ -n "${{ vars.TF_STATE_BUCKET }}" ] || { echo "set TF_STATE_BUCKET (bootstrap README)"; exit 1; }
+
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          working-directory: loadgen
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: bix-game-day-${{ github.run_id }}
+          role-duration-seconds: 7200
+          aws-region: us-west-1
+
+      - name: terraform init
+        run: terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+
+      - name: terraform apply (both regions, 20-30 minutes)
+        run: terraform apply -auto-approve -lock-timeout=5m
+
+      - name: Read the environment
+        run: terraform output -json > "$RUNNER_TEMP/outputs.json"
+
+      # The failover must start from a healthy, watched primary.
+      - name: Wait for the standby probe to report the primary healthy
+        run: |
+          for _ in $(seq 1 40); do
+            state=$(aws cloudwatch describe-alarms --region us-west-1 \
+              --alarm-names bix-primary-down --query 'MetricAlarms[0].StateValue' --output text)
+            echo "bix-primary-down: $state"
+            [ "$state" = "OK" ] && exit 0
+            sleep 15
+          done
+          echo "the probe alarm never reached OK"; exit 1
+
+      - name: Run the drill
+        working-directory: loadgen
+        env:
+          GIT_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STANDBY_MODE: ${{ inputs.standby_mode }}
+          INTERVAL: ${{ inputs.health_check_interval }}
+          THRESHOLD: ${{ inputs.failure_threshold }}
+          RATE: ${{ inputs.rate }}
+        run: |
+          jq -n --arg sha "$GIT_SHA" --arg url "$RUN_URL" --arg mode "$STANDBY_MODE" \
+                --argjson interval "$INTERVAL" --argjson threshold "$THRESHOLD" \
+                --arg ami "$(jq -r .primary_ami_id.value "$RUNNER_TEMP/outputs.json")" \
+                '{git_sha: $sha, run_url: $url, settings: {standby_mode: $mode,
+                  health_check_interval_s: $interval, failure_threshold: $threshold,
+                  ami: $ami}}' > "$RUNNER_TEMP/meta.json"
+          uv run --locked bix-loadgen drill --yes \
+            --outputs "$RUNNER_TEMP/outputs.json" \
+            --drill-id "$DRILL_ID" \
+            --rate "$RATE" \
+            --meta "$RUNNER_TEMP/meta.json" \
+            --events "$RUNNER_TEMP/events.jsonl" \
+            --out-dir "$GITHUB_WORKSPACE/reports/drills"
+
+      - name: Keep the events and the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: drill-${{ env.DRILL_ID }}
+          path: |
+            ${{ runner.temp }}/events.jsonl
+            ${{ runner.temp }}/meta.json
+            reports/drills/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # Runs whatever happened above, including a cancelled or crashed drill job.
+  destroy:
+    needs: drill
+    if: always()
+    runs-on: ubuntu-latest
+    environment: drill
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: infra/terraform/envs/drill
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: bix-destroy-${{ github.run_id }}
+          role-duration-seconds: 3600
+          aws-region: us-west-1
+
+      - name: terraform init
+        run: terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+
+      # Retried, because deleting a VPC can fail while AWS is still removing
+      # the network interfaces of the resources inside it.
+      - name: terraform destroy
+        run: |
+          for attempt in 1 2 3; do
+            terraform destroy -auto-approve -lock-timeout=5m && exit 0
+            echo "destroy attempt $attempt failed; retrying in 60 s"
+            sleep 60
+          done
+          exit 1
+
+  report:
+    needs: drill
+    if: needs.drill.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: drill-${{ env.DRILL_ID }}
+          path: ${{ runner.temp }}/artifact
+
+      # The report counts as published once this PR is merged (ADR 0017).
+      - name: Open a pull request with the report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p reports/drills
+          cp "$RUNNER_TEMP"/artifact/reports/drills/* reports/drills/
+          branch="reports/$DRILL_ID"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add reports/drills/
+          git commit -m "docs(reports): add drill report $DRILL_ID"
+          git push origin "$branch"
+          md=$(ls reports/drills/*"$DRILL_ID".md)
+          gh pr create --base main --head "$branch" \
+            --title "docs(reports): add drill report $DRILL_ID" \
+            --body-file "$md"
