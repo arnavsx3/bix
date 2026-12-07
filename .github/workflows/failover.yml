@@ -1,0 +1,36 @@
+name: failover
+
+on:
+  push:
+    branches: [main]
+    paths: ["failover/**", ".github/workflows/failover.yml"]
+  pull_request:
+    paths: ["failover/**", ".github/workflows/failover.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: failover-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: failover
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.13.13"
+          working-directory: failover
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      # The TestState checks need AWS credentials and run locally with
+      # BIX_AWS_TESTS=1; here they are skipped.
+      - run: uv run pytest -q
