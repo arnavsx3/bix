@@ -36,6 +36,13 @@ variable "instance_type" {
   default = "t4g.small"
 }
 
+# Graviton instances are not offered in every AZ (not in us-east-1e), and
+# the default VPC has a subnet in each one, so the AZ is fixed.
+variable "availability_zone" {
+  type    = string
+  default = "us-east-1a"
+}
+
 variable "git_sha" {
   description = "Commit the AMI was built from, recorded as a tag."
   type        = string
@@ -58,6 +65,8 @@ source "amazon-ebs" "app" {
   ami_description = "Bix app server, Amazon Linux 2023 arm64, commit ${var.git_sha}"
   ami_regions     = var.copy_regions
   instance_type   = var.instance_type
+
+  availability_zone = var.availability_zone
 
   source_ami_filter {
     filters = {
