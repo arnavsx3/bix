@@ -55,4 +55,5 @@ aws ce get-cost-and-usage --time-period Start=$(date -u +%Y-%m-01),End=$(date -u
   --filter '{"Not":{"Dimensions":{"Key":"RECORD_TYPE","Values":["Credit"]}}}'
 ```
 
-Compare the result with the USD 45 ceiling in `docs/PLAN.md`.
+Compare the result with the USD 45 ceiling in `docs/PLAN.md`. Each Cost
+Explorer API call costs USD 0.01, so do not run it in a loop.
