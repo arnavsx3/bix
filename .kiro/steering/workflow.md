@@ -16,6 +16,24 @@ inclusion: always
 - Never force-push, amend or rebase pushed commits, or skip hooks.
 - If a push is rejected, stop and tell the user instead of rewriting history.
 
+## Standing approval
+
+The user has approved all routine work on Bix in advance. Do not ask before
+editing files, running builds and tests, committing and pushing, or running
+`terraform apply` and `terraform destroy` on Bix environments. The user
+reviews the work at the end of each milestone.
+
+Still stop and ask before:
+
+- Anything that would take total AWS spend past the USD 45 budget, or a single
+  action expected to cost more than USD 5.
+- Changing or deleting AWS resources that are not tagged `project=bix`.
+- Changing account, billing, IAM user or Organizations settings, or using
+  root credentials.
+- Starting a paid service the plan does not list, for example ARC Region
+  switch.
+- Rewriting git history (already forbidden above).
+
 ## Commit messages
 
 Use [Conventional Commits](https://www.conventionalcommits.org/):
