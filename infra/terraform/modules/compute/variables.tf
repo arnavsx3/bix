@@ -28,8 +28,9 @@ variable "app_subnet_ids" {
 }
 
 variable "ami_id" {
-  description = "Golden AMI built by Packer."
+  description = "Golden AMI built by Packer. Null is allowed so destroy works without one; building fails."
   type        = string
+  nullable    = true
 }
 
 variable "instance_type" {

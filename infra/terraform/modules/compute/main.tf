@@ -276,8 +276,16 @@ resource "aws_iam_instance_profile" "app" {
 # ---------------------------------------------------------------- servers
 
 resource "aws_launch_template" "app" {
-  name_prefix            = "${var.name}-app-"
-  image_id               = var.ami_id
+  name_prefix = "${var.name}-app-"
+  image_id    = var.ami_id
+
+  lifecycle {
+    precondition {
+      condition     = var.ami_id != null
+      error_message = "No golden AMI found in this region. Build one with Packer (images/) first."
+    }
+  }
+
   instance_type          = var.instance_type
   update_default_version = true
   vpc_security_group_ids = [aws_security_group.app.id]

@@ -8,12 +8,12 @@ data "aws_iam_policy" "boundary" {
 }
 
 # The newest golden AMI. Packer copies it to the standby region under the
-# same name, so each region looks it up by name.
-data "aws_ami" "app_primary" {
-  provider    = aws.primary
-  count       = var.ami_id == "" ? 1 : 0
-  owners      = ["self"]
-  most_recent = true
+# same name, so the standby looks it up by name. These lookups return empty
+# lists instead of failing, so `terraform destroy` still works when no AMI
+# exists; the compute module refuses to build without one.
+data "aws_ami_ids" "app_primary" {
+  provider = aws.primary
+  owners   = ["self"]
 
   filter {
     name   = "name"
@@ -26,29 +26,30 @@ data "aws_ami" "app_primary" {
   }
 }
 
-data "aws_ami" "app_standby" {
-  provider = aws.standby
-  count    = var.enable_standby ? 1 : 0
-  owners   = ["self"]
-
-  filter {
-    name   = "name"
-    values = [local.primary_ami_name]
-  }
-
-  filter {
-    name   = "state"
-    values = ["available"]
-  }
-}
-
 data "aws_ami" "chosen_primary" {
   provider = aws.primary
+  count    = local.primary_ami == null ? 0 : 1
   owners   = ["self"]
 
   filter {
     name   = "image-id"
     values = [local.primary_ami]
+  }
+}
+
+data "aws_ami_ids" "app_standby" {
+  provider = aws.standby
+  count    = var.enable_standby && local.primary_ami != null ? 1 : 0
+  owners   = ["self"]
+
+  filter {
+    name   = "name"
+    values = [data.aws_ami.chosen_primary[0].name]
+  }
+
+  filter {
+    name   = "state"
+    values = ["available"]
   }
 }
 
@@ -60,9 +61,10 @@ data "aws_route53_zone" "project" {
 }
 
 locals {
-  dns              = var.enable_standby && var.subdomain != ""
-  primary_ami      = var.ami_id != "" ? var.ami_id : data.aws_ami.app_primary[0].id
-  primary_ami_name = data.aws_ami.chosen_primary.name
+  dns = var.enable_standby && var.subdomain != ""
+  # Newest first. Null when no AMI exists yet.
+  primary_ami = var.ami_id != "" ? var.ami_id : try(data.aws_ami_ids.app_primary.ids[0], null)
+  standby_ami = try(data.aws_ami_ids.app_standby[0].ids[0], null)
 }
 
 # Generated once per environment. The replica inherits it (ADR 0007).
@@ -137,7 +139,7 @@ module "compute_standby" {
   vpc_cidr          = module.network_standby[0].vpc_cidr
   public_subnet_ids = module.network_standby[0].public_subnet_ids
   app_subnet_ids    = module.network_standby[0].app_subnet_ids
-  ami_id            = data.aws_ami.app_standby[0].id
+  ami_id            = local.standby_ami
   instance_type     = var.instance_type
   # min_size follows the count, so pilot light really runs nothing. The
   # failover workflow raises min, desired and max together.
