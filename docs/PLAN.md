@@ -67,7 +67,9 @@ committed drill report produced it.
 
 ## Open decisions
 
-Each of these needs an ADR before the milestone that depends on it.
+Each of these needs an ADR before the milestone that depends on it. The
+milestone plans in [`docs/milestones/`](milestones/README.md) propose an
+answer to each.
 
 1. **Failover trigger (milestone 3).** Route 53 only publishes health check
    metrics to CloudWatch in `us-east-1`, which is the primary region. An alarm
@@ -82,18 +84,28 @@ Each of these needs an ADR before the milestone that depends on it.
    Route 53 failover records and health checks run on the Route 53 data plane
    and keep working without the control plane in `us-east-1`. The failover
    path must not call the Route 53 API to change records.
+
+   **Proposed:** a scheduled Lambda probe in `us-west-1`, checking every 10
+   seconds. A Synthetics canary runs at most once a minute, which is too
+   slow. See [milestone 3](milestones/03-automated-failover.md).
 2. **What the fault cuts (milestone 4).** If the ACL swap only covers the app
    subnets, the primary database keeps replicating after the cut, and the
-   replica catches up on bookings a real region loss would lose. RPO would then look better
-   than it is. Decide which subnets are disrupted, and test whether the cut
-   stops replication to `us-west-1`.
+   replica catches up on bookings a real region loss would lose. RPO would
+   then look better than it is. Decide which subnets are disrupted, and test
+   whether the cut stops replication to `us-west-1`.
+
+   **Proposed:** cut every primary subnet, including the database subnets,
+   and test with the replica's last replay time. If replication continues
+   through the cut, report the audited RPO as a lower bound. See
+   [milestone 4](milestones/04-game-day.md).
 3. **Domain (milestone 2).** Choose the existing domain and subdomain. The
    account has no hosted zones and cannot register domains on the Free plan,
    so the plan is a hosted zone for the subdomain in this account, delegated
    with NS records at the domain's current DNS provider. The hosted zone
    (USD 0.50 per month) lives in the bootstrap stack so the delegation
    survives each drill's destroy. Each region needs its own ACM certificate,
-   validated through DNS.
+   validated through DNS. **Waiting on the project owner** to name the
+   domain. See [milestone 2](milestones/02-standby-region.md).
 
 ## Out of scope (stretch goals)
 
@@ -152,6 +164,10 @@ Checked on 2026-12-07 with read-only API calls:
 - `us-west-1` offers two AZs: `us-west-1a` and `us-west-1c`.
 
 ## Milestones
+
+Each milestone has a step-by-step plan in
+[`docs/milestones/`](milestones/README.md), with estimated time, cost and a
+definition of done for every step.
 
 1. **One region:** VPC, ALB, Auto Scaling, RDS, app, Packer AMI, CI checks,
    Terraform state bucket, GitHub OIDC role, AWS Budgets.

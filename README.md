@@ -80,6 +80,9 @@ bix/
 
 ## Roadmap
 
+Each milestone has a detailed plan in
+[`docs/milestones/`](docs/milestones/README.md).
+
 1. One region: VPC, ALB, Auto Scaling, RDS, app, golden AMI, CI checks.
 2. Standby region: second VPC, cross-region replica, Route 53 failover.
 3. Automated failover: Step Functions workflow and alarms.
