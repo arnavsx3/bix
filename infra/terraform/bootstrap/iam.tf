@@ -264,11 +264,12 @@ data "aws_iam_policy_document" "deploy" {
 
   # Guards. Explicit denies win over every allow above.
 
+  # Reads stay allowed: envs/drill looks up the boundary policy.
   statement {
-    sid       = "DenyChangingCiRolesAndBoundary"
-    effect    = "Deny"
-    actions   = ["iam:*"]
-    resources = [local.ci_roles, local.boundary_arn]
+    sid         = "DenyChangingCiRolesAndBoundary"
+    effect      = "Deny"
+    not_actions = ["iam:Get*", "iam:List*"]
+    resources   = [local.ci_roles, local.boundary_arn]
   }
 
   # Keeps a mistake from launching anything outside the budget.
