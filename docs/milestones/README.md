@@ -27,7 +27,7 @@ milestone plan lists what counts as done for every step.
 
 | When | What |
 |---|---|
-| Milestone 1, step 5 | Nothing to do, but the budget alerts go to `arnavsx3@gmail.com` unless you name another address |
+| Milestone 1, step 5 | Budget alerts go to `arnavsx3dev@gmail.com` |
 | Milestone 2, step 1 | Choose the domain and subdomain, then add the NS records at the domain's DNS provider |
 | Milestone 3, step 4 | Confirm the SNS subscription email for alarms |
 | Milestone 4, step 7 | Merge the report PRs the game day opens |
