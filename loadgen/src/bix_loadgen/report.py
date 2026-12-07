@@ -129,6 +129,18 @@ def render_markdown(report: dict[str, Any]) -> str:
         "confirmation",
         "",
     ]
+    if timeline := meta.get("failover_workflow"):
+        lines += [
+            "## Failover workflow (seconds after T0)",
+            "",
+            "| Seconds | Event | State |",
+            "|---|---|---|",
+        ]
+        lines += [
+            f"| {e['at_s']:.1f} | {e['event']} | {e.get('state') or ''} |"
+            for e in timeline
+        ]
+        lines.append("")
     return "\n".join(lines)
 
 

@@ -3,6 +3,7 @@
     bix-loadgen run    --url URL --client-id ID --events events.jsonl [...]
     bix-loadgen report --events events.jsonl --audit-url URL --client-id ID \\
                        --drill-id ID --standby-region REGION [...]
+    bix-loadgen drill  --outputs tf-outputs.json --drill-id ID [...]
 
 `run` writes a canary booking, then makes bookings and probes until the
 duration ends or it gets SIGTERM or SIGINT. Sending it SIGUSR1 records a
@@ -13,6 +14,10 @@ program, but not SIGINT.
 `report` audits the stored bookings, measures the phases and writes the JSON
 and Markdown report. T0 comes from --t0 (epoch seconds) or from the `t0`
 marker in the events file.
+
+`drill` runs a whole game day against a built environment (drill.py): load,
+steady-state check, the cut, recovery, audit and report. It changes the
+primary region's network, so it only runs with --yes.
 """
 
 import argparse
@@ -81,6 +86,28 @@ def main(argv: list[str] | None = None) -> int:
     )
     rep.add_argument("--out-dir", type=Path, default=Path("reports/drills"))
 
+    dr = sub.add_parser("drill", help="run a full drill: load, cut, recover, report")
+    dr.add_argument(
+        "--outputs", required=True, type=Path, help="terraform output -json"
+    )
+    dr.add_argument("--drill-id", required=True)
+    dr.add_argument("--rate", type=float, default=5.0)
+    dr.add_argument(
+        "--warmup", type=float, default=120.0, help="seconds before the cut"
+    )
+    dr.add_argument("--hold", type=float, default=60.0, help="seconds writes must hold")
+    dr.add_argument(
+        "--timeout", type=float, default=1500.0, help="seconds to wait after T0"
+    )
+    dr.add_argument("--events", type=Path, help="JSON Lines file to append events to")
+    dr.add_argument(
+        "--meta", type=Path, help="JSON file with git_sha, run_url and settings"
+    )
+    dr.add_argument("--out-dir", type=Path, default=Path("reports/drills"))
+    dr.add_argument(
+        "--yes", action="store_true", help="confirm cutting the primary region"
+    )
+
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
@@ -89,6 +116,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     if args.command == "run":
         return asyncio.run(_run(args))
+    if args.command == "drill":
+        return asyncio.run(_drill(args))
     return asyncio.run(_report(args))
 
 
@@ -155,6 +184,44 @@ async def _report(args: argparse.Namespace) -> int:
     phases = measure(events, t0, args.standby_region)
     report = build_report(drill_id=args.drill_id, meta=meta, phases=phases, audit=audit)
     json_path, md_path = write_report(report, args.out_dir)
+    print(json_path)
+    print(md_path)
+    return 0
+
+
+async def _drill(args: argparse.Namespace) -> int:
+    from bix_loadgen.drill import (
+        Clients,
+        DrillAborted,
+        DrillConfig,
+        Environment,
+        load_outputs,
+        run_drill,
+    )
+
+    if not args.yes:
+        print("refusing to cut the primary region without --yes", file=sys.stderr)
+        return 2
+    try:
+        env = Environment.from_terraform(load_outputs(args.outputs))
+    except DrillAborted as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    config = DrillConfig(
+        drill_id=args.drill_id,
+        rate=args.rate,
+        warmup_s=args.warmup,
+        hold_s=args.hold,
+        timeout_s=args.timeout,
+        meta=json.loads(args.meta.read_text()) if args.meta else {},
+    )
+    try:
+        json_path, md_path = await run_drill(
+            env, config, Clients.from_boto3(), args.events, args.out_dir
+        )
+    except DrillAborted as exc:
+        log.error("drill aborted before the cut: %s", exc)
+        return 3
     print(json_path)
     print(md_path)
     return 0

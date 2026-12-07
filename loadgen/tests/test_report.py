@@ -115,3 +115,27 @@ def test_write_report(tmp_path):
     assert json_path.name == "2026-12-08-d1.json"
     assert md_path.name == "2026-12-08-d1.md"
     assert json.loads(json_path.read_text())["drill_id"] == "d1"
+
+
+def test_markdown_workflow_timeline():
+    meta = {
+        "failover_workflow": [
+            {
+                "execution": "e",
+                "event": "ExecutionStarted",
+                "state": None,
+                "at_s": 41.0,
+            },
+            {
+                "execution": "e",
+                "event": "TaskStateEntered",
+                "state": "Promote replica",
+                "at_s": 41.5,
+            },
+        ]
+    }
+    md = render_markdown(
+        build_report(drill_id="d", meta=meta, phases=phases(), audit=audit())
+    )
+    assert "## Failover workflow (seconds after T0)" in md
+    assert "| 41.5 | TaskStateEntered | Promote replica |" in md

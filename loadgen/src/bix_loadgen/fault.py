@@ -1,0 +1,115 @@
+"""Cuts the primary region off by moving its subnets to a deny-all ACL.
+
+This is what AWS FIS's network disruption action does, done directly because
+the account's Free plan does not include FIS (ADR 0002). Terraform creates the
+deny-all ACL with no subnets; `cut` moves every listed subnet onto it.
+
+T0, the moment of failure in every drill measurement, is the time just after
+the last subnet was moved.
+
+`restore` moves the subnets back. Drills never call it, because the
+environment is destroyed afterwards; it exists for debugging a cut by hand.
+"""
+
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+log = logging.getLogger(__name__)
+
+
+class CutError(RuntimeError):
+    """The cut did not cover every subnet. The drill must not continue."""
+
+
+@dataclass(frozen=True)
+class Association:
+    subnet_id: str
+    association_id: str
+    acl_id: str
+
+
+@dataclass(frozen=True)
+class CutResult:
+    t0: float
+    fault_acl_id: str
+    # Where each subnet was before the cut, for restore().
+    before: list[Association]
+    # Association IDs after the cut, which restore() replaces.
+    after: dict[str, str] = field(default_factory=dict)
+
+
+def associations(ec2: Any, subnet_ids: list[str]) -> dict[str, Association]:
+    """Current network ACL association of each subnet."""
+    resp = ec2.describe_network_acls(
+        Filters=[{"Name": "association.subnet-id", "Values": list(subnet_ids)}]
+    )
+    found: dict[str, Association] = {}
+    for acl in resp["NetworkAcls"]:
+        for a in acl.get("Associations", []):
+            if a["SubnetId"] in subnet_ids:
+                found[a["SubnetId"]] = Association(
+                    subnet_id=a["SubnetId"],
+                    association_id=a["NetworkAclAssociationId"],
+                    acl_id=acl["NetworkAclId"],
+                )
+    missing = set(subnet_ids) - found.keys()
+    if missing:
+        raise CutError(f"no network ACL association found for {sorted(missing)}")
+    return found
+
+
+def cut(
+    ec2: Any,
+    subnet_ids: list[str],
+    fault_acl_id: str,
+    *,
+    clock: Callable[[], float] = time.time,
+) -> CutResult:
+    """Moves every subnet to `fault_acl_id` and returns T0.
+
+    Raises CutError if any subnet could not be moved or is not on the fault
+    ACL afterwards. The subnets that were moved stay moved.
+    """
+    if not subnet_ids:
+        raise CutError("no subnets to cut")
+    before = associations(ec2, subnet_ids)
+    after: dict[str, str] = {}
+    errors: list[str] = []
+    for subnet_id in subnet_ids:
+        current = before[subnet_id]
+        if current.acl_id == fault_acl_id:
+            after[subnet_id] = current.association_id
+            continue
+        try:
+            resp = ec2.replace_network_acl_association(
+                AssociationId=current.association_id, NetworkAclId=fault_acl_id
+            )
+        except Exception as exc:  # noqa: BLE001 - every failure is reported together
+            errors.append(f"{subnet_id}: {exc}")
+            continue
+        after[subnet_id] = resp["NewAssociationId"]
+    t0 = clock()
+    if errors:
+        raise CutError("cut incomplete: " + "; ".join(errors))
+
+    now = associations(ec2, subnet_ids)
+    not_cut = sorted(s for s, a in now.items() if a.acl_id != fault_acl_id)
+    if not_cut:
+        raise CutError(f"subnets not on the fault ACL after the cut: {not_cut}")
+    log.info("cut %d subnets onto %s at %.3f", len(subnet_ids), fault_acl_id, t0)
+    return CutResult(
+        t0=t0, fault_acl_id=fault_acl_id, before=list(before.values()), after=after
+    )
+
+
+def restore(ec2: Any, result: CutResult) -> None:
+    """Moves each subnet back to the ACL it had before the cut."""
+    for a in result.before:
+        if a.acl_id == result.fault_acl_id:
+            continue
+        ec2.replace_network_acl_association(
+            AssociationId=result.after[a.subnet_id], NetworkAclId=a.acl_id
+        )
