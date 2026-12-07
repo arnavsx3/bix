@@ -37,6 +37,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
         with:
+          # Same version as the Dockerfile and the Ansible app role.
+          version: "0.13.13"
           working-directory: app
       - run: uv sync --locked
       - run: uv run ruff check .
