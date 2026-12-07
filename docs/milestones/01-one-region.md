@@ -38,9 +38,8 @@ so the code does not need restructuring later.
   test open decision 2. The app has short database timeouts and TCP
   keepalives, so a cut network fails requests in seconds instead of hanging.
 - **Terraform layout.** Modules take no provider configuration. `envs/drill`
-  declares two provider aliases, `aws.primary` and `aws.standby`, and passes
-  one to each module call. Milestone 1 calls the modules for the primary
-  region only; milestone 2 adds the standby calls. All tags come from the
+  passes a provider alias to each module call: `aws.primary` in milestone 1,
+  and `aws.standby` from milestone 2, which adds the standby calls. All tags come from the
   provider's `default_tags`: `project=bix`, `session=<id>`, `stack=drill`.
 - **VPC address ranges.** `10.10.0.0/16` for the primary and `10.20.0.0/16`
   for the standby, so they never overlap if peering is ever needed.
