@@ -17,6 +17,10 @@ override.tf.json
 *_override.tf
 *_override.tf.json
 
+# Ansible build output and collections
+ansible/.build/
+ansible/.collections/
+
 # Packer
 packer_cache/
 images/**/manifest.json
