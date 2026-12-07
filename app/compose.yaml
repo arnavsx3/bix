@@ -1,0 +1,29 @@
+# Local development. `docker compose up -d db` for tests, or
+# `docker compose up --build` to run the API on http://localhost:8080.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: bix
+      POSTGRES_PASSWORD: bix
+      POSTGRES_DB: bix
+    ports:
+      - "127.0.0.1:55432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "bix"]
+      interval: 2s
+      retries: 15
+
+  api:
+    build: .
+    environment:
+      BIX_DB_HOST: db
+      BIX_DB_USER: bix
+      BIX_DB_PASSWORD: bix
+      BIX_DB_SSLMODE: disable
+      BIX_REGION: local
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
