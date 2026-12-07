@@ -17,6 +17,9 @@ override.tf.json
 *_override.tf
 *_override.tf.json
 
+# Terraform-built Lambda packages
+infra/terraform/**/.build/
+
 # Ansible build output and collections
 ansible/.build/
 ansible/.collections/
