@@ -57,9 +57,11 @@ Rejected alternatives:
 
 ## ADRs written in this milestone
 
-- 0013 Failover trigger: probe in the standby region (closes open decision 1).
-- 0014 Failover workflow with SDK integrations, and accepting split brain.
-- 0015 Dashboard and alarms in the standby region.
+Numbered in sequence when written.
+
+- Failover trigger: probe in the standby region (closes open decision 1).
+- Failover workflow with SDK integrations, and accepting split brain.
+- Dashboard and alarms in the standby region.
 
 ## Cost
 

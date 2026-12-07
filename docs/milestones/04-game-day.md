@@ -64,10 +64,12 @@ the replica lag at `T0` as the upper bound.
 
 ## ADRs written in this milestone
 
-- 0016 What the cut covers and how RPO is reported (closes open decision 2).
-- 0017 Load generator design: outside AWS, new connection per request.
-- 0018 One drill environment at a time, at a fixed state key.
-- 0019 Reports arrive as PRs.
+Numbered in sequence when written.
+
+- What the cut covers and how RPO is reported (closes open decision 2).
+- Load generator design: already written as ADR 0010.
+- One drill environment at a time, at a fixed state key: covered by ADR 0004.
+- Reports arrive as PRs.
 
 ## Cost
 

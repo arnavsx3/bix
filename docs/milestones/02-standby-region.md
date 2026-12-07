@@ -49,10 +49,12 @@ Failover of the database is still manual in this milestone.
 
 ## ADRs written in this milestone
 
-- 0010 Delegated subdomain zone in the bootstrap stack.
-- 0011 Failover routing: health check on the regional name, secondary without
+Numbered in sequence when written.
+
+- Delegated subdomain zone in the bootstrap stack.
+- Failover routing: health check on the regional name, secondary without
   a health check.
-- 0012 Encrypted cross-region replica with the AWS managed key.
+- Encrypted cross-region replica with the AWS managed key.
 
 ## Cost
 
