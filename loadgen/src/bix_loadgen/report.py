@@ -1,0 +1,163 @@
+"""Drill reports: JSON with a fixed schema, rendered to Markdown.
+
+Reports are the only source of published numbers (docs/PLAN.md), so the JSON
+keeps everything needed to check them: the settings, every phase, the RPO
+and the replication check that decides whether the RPO is exact.
+"""
+
+import json
+from dataclasses import asdict
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from bix_loadgen.analysis import Phases
+from bix_loadgen.audit import Audit
+
+SCHEMA_VERSION = 1
+MAX_LISTED_LOST = 200
+
+
+def rpo_bound(phases: Phases) -> str:
+    progressed = phases.replication.progressed_after_t0
+    if progressed is None:
+        return "unknown"
+    return "lower_bound" if progressed else "exact"
+
+
+def build_report(
+    *, drill_id: str, meta: dict[str, Any], phases: Phases, audit: Audit
+) -> dict[str, Any]:
+    window = audit.lost_window_s
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "drill_id": drill_id,
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "meta": meta,
+        "t0": datetime.fromtimestamp(phases.t0, UTC).isoformat(timespec="milliseconds"),
+        "rto": {
+            "detection_s": _round(phases.detection_s),
+            "traffic_shift_s": _round(phases.traffic_shift_s),
+            "read_recovery_s": _round(phases.read_recovery_s),
+            "write_recovery_s": _round(phases.write_recovery_s),
+            "total_s": _round(phases.total_rto_s),
+        },
+        "rpo": {
+            "lost_bookings": audit.lost_count,
+            "bound": rpo_bound(phases),
+            "window_start_s": _round(window[0]) if window else None,
+            "window_end_s": _round(window[1]) if window else None,
+            "lost_seqs": [b.seq for b in audit.lost[:MAX_LISTED_LOST]],
+            "lost_seqs_truncated": audit.lost_count > MAX_LISTED_LOST,
+        },
+        "requests": {
+            "bookings_after_t0": phases.bookings_after_t0,
+            "failed_bookings": phases.failed_bookings,
+            "skipped_bookings": phases.skipped_bookings,
+        },
+        "audit": {
+            "audited_region": audit.audited_region,
+            "confirmed": audit.confirmed,
+            "stored": audit.stored,
+            "unconfirmed_stored": audit.unconfirmed_stored,
+        },
+        "replication": {
+            k: _round(v) if isinstance(v, float) else v
+            for k, v in asdict(phases.replication).items()
+        },
+        "standby_region": phases.standby_region,
+    }
+
+
+def render_markdown(report: dict[str, Any]) -> str:
+    rto, rpo, req, aud = (
+        report["rto"],
+        report["rpo"],
+        report["requests"],
+        report["audit"],
+    )
+    meta = report["meta"]
+    lines = [
+        f"# Drill {report['drill_id']}",
+        "",
+        f"- **T0 (cut):** {report['t0']}",
+        f"- **Standby region:** `{report['standby_region']}`",
+        f"- **Commit:** `{meta.get('git_sha', 'unknown')}`",
+    ]
+    if url := meta.get("run_url"):
+        lines.append(f"- **Workflow run:** {url}")
+    if settings := meta.get("settings"):
+        lines += ["", "## Settings", "", "| Setting | Value |", "|---|---|"]
+        lines += [f"| {k} | {v} |" for k, v in settings.items()]
+    lines += [
+        "",
+        "## Recovery time (seconds after T0)",
+        "",
+        "| Phase | Seconds |",
+        "|---|---|",
+        f"| Detection (Route 53 unhealthy) | {_fmt(rto['detection_s'])} |",
+        f"| Traffic shift (first standby response) | {_fmt(rto['traffic_shift_s'])} |",
+        f"| Read recovery | {_fmt(rto['read_recovery_s'])} |",
+        f"| Write recovery | {_fmt(rto['write_recovery_s'])} |",
+        f"| **Total RTO** | **{_fmt(rto['total_s'])}** |",
+        "",
+        "## Data loss",
+        "",
+        f"- **Lost confirmed bookings:** {rpo['lost_bookings']} "
+        f"({_bound_text(rpo['bound'])})",
+    ]
+    if rpo["window_start_s"] is not None:
+        lines.append(
+            f"- **Confirmed between:** {_fmt(rpo['window_start_s'])} s and "
+            f"{_fmt(rpo['window_end_s'])} s after T0"
+        )
+    if rpo["lost_seqs"]:
+        listed = ", ".join(str(s) for s in rpo["lost_seqs"])
+        more = " (list truncated)" if rpo["lost_seqs_truncated"] else ""
+        lines.append(f"- **Lost sequence numbers:** {listed}{more}")
+    repl = report["replication"]
+    lines += [
+        f"- **Replica lag at T0:** {_seconds(repl['lag_at_t0_s'])}",
+        "",
+        "## Requests",
+        "",
+        f"- Bookings attempted after T0: {req['bookings_after_t0']}",
+        f"- Failed before write recovery: {req['failed_bookings']}",
+        f"- Skipped because of overload: {req['skipped_bookings']}",
+        f"- Audit: {aud['confirmed']} confirmed, {aud['stored']} stored in "
+        f"`{aud['audited_region']}`, {aud['unconfirmed_stored']} stored without "
+        "confirmation",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def write_report(report: dict[str, Any], out_dir: Path) -> tuple[Path, Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    date = report["t0"][:10]
+    stem = out_dir / f"{date}-{report['drill_id']}"
+    json_path = stem.with_suffix(".json")
+    md_path = stem.with_suffix(".md")
+    json_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    md_path.write_text(render_markdown(report), encoding="utf-8")
+    return json_path, md_path
+
+
+def _round(value: float | None) -> float | None:
+    return None if value is None else round(value, 2)
+
+
+def _fmt(value: float | None) -> str:
+    return "not reached" if value is None else f"{value:.1f}"
+
+
+def _seconds(value: float | None) -> str:
+    return "unknown" if value is None else f"{value:.1f} s"
+
+
+def _bound_text(bound: str) -> str:
+    return {
+        "exact": "exact: replication stopped at the cut",
+        "lower_bound": "lower bound: the replica kept replaying after the cut",
+        "unknown": "bound unknown: no standby status probes",
+    }[bound]
