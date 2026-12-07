@@ -161,7 +161,53 @@ module "database_standby" {
   app_security_group_id = module.compute_standby[0].app_security_group_id
   replicate_source_db   = module.database_primary.instance_arn
   # Stored in the standby's SSM only; the replica inherits the real one.
-  password = random_password.db.result
+  password      = random_password.db.result
+  alarm_actions = [module.monitoring[0].alarm_topic_arn]
+}
+
+# ---------------------------------------------------------------- automated failover
+
+locals {
+  probe_url = local.dns ? "${module.dns[0].primary_url}/readyz" : "http://${module.compute_primary.alb_dns_name}/readyz"
+}
+
+module "failover" {
+  source    = "../../modules/failover"
+  providers = { aws = aws.standby }
+  count     = var.enable_standby ? 1 : 0
+
+  probe_url                = local.probe_url
+  check_interval           = var.health_check_interval
+  failure_threshold        = var.health_check_failure_threshold
+  replica_identifier       = module.database_standby[0].identifier
+  replica_arn              = module.database_standby[0].instance_arn
+  asg_name                 = module.compute_standby[0].asg_name
+  asg_arn                  = module.compute_standby[0].asg_arn
+  failover_app_count       = var.standby_failover_app_count
+  permissions_boundary_arn = data.aws_iam_policy.boundary.arn
+  alarm_actions            = [module.monitoring[0].alarm_topic_arn]
+  auto_failover            = var.auto_failover
+}
+
+module "monitoring" {
+  source    = "../../modules/monitoring"
+  providers = { aws.primary = aws.primary, aws.standby = aws.standby }
+  count     = var.enable_standby ? 1 : 0
+
+  alarm_email            = var.alarm_email
+  primary_alb_arn_suffix = module.compute_primary.alb_arn_suffix
+  standby_alb_arn_suffix = module.compute_standby[0].alb_arn_suffix
+  replica_identifier     = module.database_standby[0].identifier
+  state_machine_arn      = module.failover[0].state_machine_arn
+  probe_namespace        = module.failover[0].metric_namespace
+  probe_metric           = module.failover[0].metric_name
+  health_check_id        = local.dns ? module.dns[0].health_check_id : null
+  alarm_arns = [
+    module.failover[0].primary_down_alarm_arn,
+    module.failover[0].probe_missing_alarm_arn,
+    module.failover[0].workflow_failed_alarm_arn,
+    module.database_standby[0].replica_lag_alarm_arn,
+  ]
 }
 
 # ---------------------------------------------------------------- DNS and failover routing

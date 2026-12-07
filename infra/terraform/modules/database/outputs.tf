@@ -24,3 +24,7 @@ output "parameter_path_arn" {
 output "is_replica" {
   value = local.is_replica
 }
+
+output "replica_lag_alarm_arn" {
+  value = one(aws_cloudwatch_metric_alarm.replica_lag[*].arn)
+}

@@ -44,3 +44,11 @@ output "primary_fault_acl_id" {
 output "primary_subnet_ids" {
   value = module.network_primary.all_subnet_ids
 }
+
+output "failover_state_machine_arn" {
+  value = var.enable_standby ? module.failover[0].state_machine_arn : null
+}
+
+output "dashboard_url" {
+  value = var.enable_standby ? "https://us-west-1.console.aws.amazon.com/cloudwatch/home?region=us-west-1#dashboards/dashboard/${module.monitoring[0].dashboard_name}" : null
+}

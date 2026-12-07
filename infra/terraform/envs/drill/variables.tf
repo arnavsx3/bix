@@ -65,3 +65,15 @@ variable "health_check_failure_threshold" {
   type        = number
   default     = 3
 }
+
+variable "auto_failover" {
+  description = "Let the probe alarm start the failover workflow. False is for manual failover tests (milestone 2)."
+  type        = bool
+  default     = true
+}
+
+variable "alarm_email" {
+  description = "Address for alarm notifications. AWS emails a confirmation link first."
+  type        = string
+  default     = ""
+}
