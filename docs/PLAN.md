@@ -87,9 +87,13 @@ Each of these needs an ADR before the milestone that depends on it.
    replica catches up on bookings a real region loss would lose. RPO would then look better
    than it is. Decide which subnets are disrupted, and test whether the cut
    stops replication to `us-west-1`.
-3. **Domain (milestone 2).** Choose the existing domain and subdomain, and
-   confirm whether its hosted zone is in this AWS account. Each region needs
-   its own ACM certificate, validated through DNS.
+3. **Domain (milestone 2).** Choose the existing domain and subdomain. The
+   account has no hosted zones and cannot register domains on the Free plan,
+   so the plan is a hosted zone for the subdomain in this account, delegated
+   with NS records at the domain's current DNS provider. The hosted zone
+   (USD 0.50 per month) lives in the bootstrap stack so the delegation
+   survives each drill's destroy. Each region needs its own ACM certificate,
+   validated through DNS.
 
 ## Out of scope (stretch goals)
 
@@ -128,17 +132,24 @@ GitHub Actions minutes on a public repository.
   reports tagged resources that still exist.
 - Every resource is tagged with `project=bix` and a session ID.
 
-### Account checks before the first deploy
+### Account checks
 
-The account is on the AWS Free Tier with credits. Confirm:
+Checked on 2026-12-07 with read-only API calls:
 
-- Whether it is on the **Free plan** or the **Paid plan**. A Free plan account
-  closes when its credits run out or 6 months after sign-up, whichever comes
-  first, and only includes selected services
+- **Plan:** Free plan, active. USD 192.70 of credits left. The plan expires on
+  2027-01-27, and the account closes then, or earlier if the credits run out
   ([AWS docs](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html)).
-- The sign-up date, so the project finishes before any plan expiry.
-- That FIS, Step Functions, RDS cross-region read replicas and Route 53 health
-  checks are available on the account's plan in both regions.
+  The project must finish before that date, or the account must be upgraded.
+- **Available in both regions:** EC2 Auto Scaling, ELB, RDS PostgreSQL
+  (`db.t4g.micro`), ACM, Step Functions, EventBridge, Lambda, CloudWatch
+  Synthetics, Systems Manager, CloudWatch, S3, Route 53 health checks, Cost
+  Explorer.
+- **Not available on the Free plan:** AWS FIS (replaced, see ADR 0002) and
+  Route 53 domain registration.
+- **Existing resources to reuse, not recreate:** the GitHub Actions OIDC
+  provider (`token.actions.githubusercontent.com`) already exists, and so does
+  an unrelated USD 2 monthly budget. The account has no Route 53 hosted zones.
+- `us-west-1` offers two AZs: `us-west-1a` and `us-west-1c`.
 
 ## Milestones
 
@@ -146,8 +157,8 @@ The account is on the AWS Free Tier with credits. Confirm:
    Terraform state bucket, GitHub OIDC role, AWS Budgets.
 2. **Standby region:** second VPC, cross-region replica, Route 53 failover.
 3. **Automated failover:** Step Functions workflow and alarms.
-4. **Game day:** fault injection, load generator, audit, drill reports, always-destroy,
-   nightly cleanup.
+4. **Game day:** fault injection, load generator, audit, drill reports,
+   always-destroy, nightly cleanup.
 5. **Experiments, README charts and write-up.**
 
 ## Decision records
