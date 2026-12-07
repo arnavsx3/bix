@@ -85,9 +85,9 @@ answer to each.
    and keep working without the control plane in `us-east-1`. The failover
    path must not call the Route 53 API to change records.
 
-   **Proposed:** a scheduled Lambda probe in `us-west-1`, checking every 10
-   seconds. A Synthetics canary runs at most once a minute, which is too
-   slow. See [milestone 3](milestones/03-automated-failover.md).
+   **Decided ([ADR 0011](adr/0011-failover-trigger-probe-in-standby.md)):**
+   a scheduled Lambda probe in `us-west-1`, checking every 10 seconds. A
+   Synthetics canary runs at most once a minute, which is too slow.
 2. **What the fault cuts (milestone 4).** If the ACL swap only covers the app
    subnets, the primary database keeps replicating after the cut, and the
    replica catches up on bookings a real region loss would lose. RPO would

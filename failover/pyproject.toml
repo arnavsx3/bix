@@ -1,0 +1,36 @@
+[project]
+name = "bix-failover"
+version = "0.1.0"
+description = "Primary-region probe Lambda and Step Functions failover workflow for Bix"
+requires-python = ">=3.13"
+license = "MIT"
+# The Lambda runtime provides boto3, so the probe ships with no dependencies.
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "boto3>=1.44,<2",
+    "pytest>=9.2,<10",
+    "ruff>=0.17,<1",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py313"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+pythonpath = ["probe", "."]
+markers = [
+    "aws: calls free, read-only Step Functions APIs; set BIX_AWS_TESTS=1 with AWS credentials",
+]
