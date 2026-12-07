@@ -23,7 +23,8 @@ drill or test is running.
 1. Terraform builds both regions.
 2. A load generator outside AWS makes sequenced bookings and probes the app
    every second.
-3. AWS Fault Injection Service cuts the primary region's network.
+3. A script cuts the primary region's network by moving its subnets to a
+   deny-all network ACL, the same mechanism AWS FIS uses.
 4. The Route 53 health check fails and traffic moves to the standby region. A
    Step Functions workflow in the standby region promotes the RDS read replica
    and scales up the app servers.
@@ -44,7 +45,7 @@ drill or test is running.
 | Monitoring | CloudWatch alarms, logs and a dashboard |
 | Security | Session Manager only (no SSH), IMDSv2, least-privilege IAM, database in private subnets |
 | CI/CD | GitHub Actions with OIDC (no stored AWS keys) |
-| Fault injection | AWS Fault Injection Service |
+| Fault injection | Network ACL swap on the primary subnets ([ADR 0002](docs/adr/0002-fault-injection-with-nacl-swap.md)) |
 
 ## Budget
 
@@ -81,7 +82,7 @@ bix/
 1. One region: VPC, ALB, Auto Scaling, RDS, app, golden AMI, CI checks.
 2. Standby region: second VPC, cross-region replica, Route 53 failover.
 3. Automated failover: Step Functions workflow and alarms.
-4. Game day: FIS, load generator, audit, drill reports, always-destroy.
+4. Game day: fault injection, load generator, audit, drill reports, always-destroy.
 5. Experiments and write-up.
 
 ## License

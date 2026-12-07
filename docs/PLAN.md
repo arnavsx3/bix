@@ -15,7 +15,9 @@ destroys everything.
    replica).
 2. A load generator on the GitHub Actions runner, outside AWS, makes bookings
    with sequence numbers and probes the app every second.
-3. AWS Fault Injection Service (FIS) cuts the primary region's network.
+3. A script cuts the primary region's network by moving every primary subnet
+   to a deny-all network ACL. This is what AWS FIS does, but FIS is not
+   available on the account's Free plan (ADR 0002).
 4. The Route 53 health check fails and traffic moves to the standby region. A
    Step Functions workflow in the standby region promotes the read replica and
    scales up the app servers.
@@ -39,7 +41,7 @@ destroys everything.
 | Monitoring | CloudWatch alarms (replica lag, health check, 5xx), logs, one dashboard |
 | Security | Session Manager only (no SSH), IMDSv2, least-privilege IAM roles, database in private subnets |
 | CI/CD | GitHub Actions with OIDC; `terraform plan` and tflint on PRs, manual game-day workflow, nightly cleanup |
-| Fault injection | AWS FIS network disruption on the primary subnets |
+| Fault injection | Network ACL swap on the primary subnets, done by the game-day script (ADR 0002) |
 
 ## Measurements
 
@@ -73,16 +75,16 @@ Each of these needs an ADR before the milestone that depends on it.
    - A probe in `us-west-1` (CloudWatch Synthetics canary or a scheduled
      Lambda) that checks the primary endpoint, with the alarm and the Step
      Functions trigger also in `us-west-1`.
-   - Keep the alarm in `us-east-1`. This works in drills, because FIS only
-     cuts the primary subnets and CloudWatch keeps running, but it would not
-     survive a real `us-east-1` outage.
+   - Keep the alarm in `us-east-1`. This works in drills, because the ACL
+     swap only cuts the primary subnets and CloudWatch keeps running, but it
+     would not survive a real `us-east-1` outage.
 
    Route 53 failover records and health checks run on the Route 53 data plane
    and keep working without the control plane in `us-east-1`. The failover
    path must not call the Route 53 API to change records.
-2. **What FIS cuts (milestone 4).** If FIS only disrupts the app subnets, the
-   primary database keeps replicating after the cut, and the replica catches
-   up on bookings a real region loss would lose. RPO would then look better
+2. **What the fault cuts (milestone 4).** If the ACL swap only covers the app
+   subnets, the primary database keeps replicating after the cut, and the
+   replica catches up on bookings a real region loss would lose. RPO would then look better
    than it is. Decide which subnets are disrupted, and test whether the cut
    stops replication to `us-west-1`.
 3. **Domain (milestone 2).** Choose the existing domain and subdomain, and
@@ -108,7 +110,7 @@ before the first deploy:
 |---|---|
 | Running environment (2 ALBs, 2 NAT gateways, 3 small ARM instances, 2 micro RDS instances, public IPv4) | about USD 0.30 per hour, about USD 1 per 3-hour session |
 | About 20 build and debug sessions | about USD 20 |
-| About 10 recorded drills (FIS about USD 0.50 each) | about USD 10 |
+| About 10 recorded drills (no FIS charge, see ADR 0002) | about USD 10 |
 | Route 53 hosted zone and health checks | about USD 2 per month |
 | **Total** | **about USD 35–45** |
 
@@ -144,7 +146,7 @@ The account is on the AWS Free Tier with credits. Confirm:
    Terraform state bucket, GitHub OIDC role, AWS Budgets.
 2. **Standby region:** second VPC, cross-region replica, Route 53 failover.
 3. **Automated failover:** Step Functions workflow and alarms.
-4. **Game day:** FIS, load generator, audit, drill reports, always-destroy,
+4. **Game day:** fault injection, load generator, audit, drill reports, always-destroy,
    nightly cleanup.
 5. **Experiments, README charts and write-up.**
 
