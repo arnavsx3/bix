@@ -1,6 +1,9 @@
 - name: Install the CloudWatch agent
   ansible.builtin.dnf:
-    name: amazon-cloudwatch-agent
+    name:
+      - amazon-cloudwatch-agent
+      # setfacl, for the log directory ACLs below.
+      - acl
     state: present
 
 - name: Install the agent configuration
