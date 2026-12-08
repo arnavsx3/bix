@@ -85,6 +85,36 @@ def test_markdown(reports_dir):
     assert "[2026-12-10-a1.json](../../reports/drills/2026-12-10-a1.json)" in md
 
 
+def boot_report(name, mode, seconds):
+    return {
+        "schema_version": 1,
+        "kind": "boot_time",
+        "experiment_id": name,
+        "meta": {"settings": {"boot_mode": mode}},
+        "rounds": [{"healthy_s": s} for s in seconds],
+        "_file": f"{name}.json",
+    }
+
+
+def test_boot_reports_have_their_own_table(reports_dir):
+    drills = summarize.load_reports(reports_dir)
+    boots = [
+        boot_report("b1", "baked", [60.0, 64.0]),
+        boot_report("b2", "baked", [70.0]),
+        boot_report("c1", "configure", [300.0, 320.0, 340.0]),
+    ]
+    summary = summarize.summarise(drills + boots)
+    assert sum(s["drills"] for s in summary.values()) == 4
+    boot = summarize.summarise_boot(drills + boots)
+    assert list(boot) == ["baked", "configure"]
+    md = summarize.render_markdown(summary, boot)
+    assert "| baked | 3 | 64.0 (60.0-70.0) | [b1.json]" in md
+    assert "| configure | 3 | 320.0 (300.0-340.0) |" in md
+    only_boot = summarize.render_markdown({}, boot)
+    assert "Experiment 3" in only_boot
+    assert "No drill reports yet" not in only_boot
+
+
 def test_no_reports(tmp_path):
     md = summarize.render_markdown(summarize.summarise([]))
     assert "No drill reports yet" in md

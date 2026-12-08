@@ -13,6 +13,9 @@ mode, health check interval, failure threshold), and writes:
 - docs/results/rto.svg: total RTO by phase for each group
 - docs/results/rpo.svg: lost bookings for each group
 
+Boot-time reports from experiment 3 (scripts/boot_time.py) get their own
+table, grouped by boot mode.
+
 Only committed reports are read, so every published number comes from one
 (docs/PLAN.md). The output is the same on every run for the same reports,
 so a re-run shows up as no diff.
@@ -94,10 +97,18 @@ def standby_cost(report: dict[str, Any]) -> float | None:
     return cost.get("standby_monthly_usd")
 
 
+BOOT_KIND = "boot_time"
+
+
+def is_boot(report: dict[str, Any]) -> bool:
+    return report.get("kind") == BOOT_KIND
+
+
 def summarise(reports: list[dict[str, Any]]) -> dict[Group, dict[str, Any]]:
     groups: dict[Group, list[dict[str, Any]]] = defaultdict(list)
     for r in reports:
-        groups[group_of(r)].append(r)
+        if not is_boot(r):
+            groups[group_of(r)].append(r)
     out = {}
     for group in sorted(
         groups, key=lambda g: (g.standby_mode, -g.interval_s, g.threshold)
@@ -116,7 +127,41 @@ def summarise(reports: list[dict[str, Any]]) -> dict[Group, dict[str, Any]]:
     return out
 
 
-def render_markdown(summary: dict[Group, dict[str, Any]]) -> str:
+def summarise_boot(reports: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Experiment 3: every round of every boot report, pooled by boot mode."""
+    modes: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in reports:
+        if is_boot(r):
+            modes[str(r["meta"]["settings"]["boot_mode"])].append(r)
+    return {
+        mode: {
+            "healthy": stat([rd["healthy_s"] for r in rs for rd in r["rounds"]]),
+            "files": [r["_file"] for r in rs],
+        }
+        for mode, rs in sorted(modes.items())
+    }
+
+
+def render_boot(boot: dict[str, dict[str, Any]]) -> list[str]:
+    lines = [
+        "## Experiment 3: time until a new server serves traffic",
+        "",
+        "Seconds from scaling the standby from 0 to 1 server until the load",
+        "balancer reports it healthy: median, with the minimum and maximum.",
+        "",
+        "| Boot mode | Rounds | Seconds until healthy | Reports |",
+        "|---|---|---|---|",
+    ]
+    for mode, b in boot.items():
+        files = ", ".join(f"[{f}](../../reports/drills/{f})" for f in b["files"])
+        lines.append(f"| {mode} | {b['healthy'].n} | {b['healthy'].cell()} | {files} |")
+    lines.append("")
+    return lines
+
+
+def render_markdown(
+    summary: dict[Group, dict[str, Any]], boot: dict[str, dict[str, Any]] | None = None
+) -> str:
     lines = [
         "# Results",
         "",
@@ -124,9 +169,11 @@ def render_markdown(summary: dict[Group, dict[str, Any]]) -> str:
         "`reports/drills/`. Do not edit by hand.",
         "",
     ]
-    if not summary:
+    if not summary and not boot:
         lines += ["No drill reports yet, so there are no results.", ""]
         return "\n".join(lines)
+    if not summary:
+        return "\n".join(lines + render_boot(boot))
     lines += [
         "Each cell is the median, with the minimum and maximum in brackets.",
         "Times are seconds after the cut. Small samples: see the drill counts.",
@@ -164,6 +211,8 @@ def render_markdown(summary: dict[Group, dict[str, Any]]) -> str:
         files = ", ".join(f"[{f}](../../reports/drills/{f})" for f in s["files"])
         lines.append(f"- {group.label}: {files}")
     lines.append("")
+    if boot:
+        lines += render_boot(boot)
     return "\n".join(lines)
 
 
@@ -216,9 +265,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=Path("docs/results"))
     args = parser.parse_args(argv)
 
-    summary = summarise(load_reports(args.reports))
+    reports = load_reports(args.reports)
+    summary = summarise(reports)
+    boot = summarise_boot(reports)
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "README.md").write_text(render_markdown(summary), encoding="utf-8")
+    (args.out / "README.md").write_text(
+        render_markdown(summary, boot), encoding="utf-8"
+    )
     if summary:
         render_charts(summary, args.out)
     drills = sum(s["drills"] for s in summary.values())
