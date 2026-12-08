@@ -77,3 +77,9 @@ variable "alarm_email" {
   type        = string
   default     = ""
 }
+
+variable "standby_boot_mode" {
+  description = "How standby app servers get the app: baked (golden AMI) or configure (plain Amazon Linux 2023 and the Ansible playbook at boot). Only experiment 3 uses configure (ADR 0019)."
+  type        = string
+  default     = "baked"
+}

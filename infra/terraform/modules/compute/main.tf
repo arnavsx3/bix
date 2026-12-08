@@ -22,9 +22,32 @@ data "aws_region" "current" {}
 data "aws_default_tags" "current" {}
 
 locals {
-  region = data.aws_region.current.region
-  tags   = data.aws_default_tags.current.tags
-  tls    = var.certificate_arn != null
+  region    = data.aws_region.current.region
+  tags      = data.aws_default_tags.current.tags
+  tls       = var.certificate_arn != null
+  configure = var.boot_mode == "configure"
+}
+
+# ---------------------------------------------------------------- configure at boot
+
+# Experiment 3 (ADR 0019): plain Amazon Linux 2023 plus the playbook at boot,
+# instead of the golden AMI. uv's version and checksum come from the app
+# role, so both boot modes install the same uv.
+data "aws_ssm_parameter" "al2023" {
+  count = local.configure ? 1 : 0
+  name  = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
+}
+
+locals {
+  app_role_defaults = yamldecode(file("${path.module}/../../../../ansible/roles/app/defaults/main.yml"))
+  image_id          = local.configure ? data.aws_ssm_parameter.al2023[0].insecure_value : var.ami_id
+  user_data = local.configure ? base64encode(templatefile("${path.module}/configure-at-boot.sh.tftpl", {
+    uv_version   = local.app_role_defaults.bix_uv_version
+    uv_sha256    = local.app_role_defaults.bix_uv_sha256.aarch64
+    ansible_core = ">=2.22,<2.23"
+    repository   = var.configure_repository
+    git_ref      = var.configure_git_ref
+  })) : null
 }
 
 # ---------------------------------------------------------------- security groups
@@ -277,11 +300,12 @@ resource "aws_iam_instance_profile" "app" {
 
 resource "aws_launch_template" "app" {
   name_prefix = "${var.name}-app-"
-  image_id    = var.ami_id
+  image_id    = local.image_id
+  user_data   = local.user_data
 
   lifecycle {
     precondition {
-      condition     = var.ami_id != null
+      condition     = local.image_id != null
       error_message = "No golden AMI found in this region. Build one with Packer (images/) first."
     }
   }
@@ -322,14 +346,16 @@ resource "aws_launch_template" "app" {
 }
 
 resource "aws_autoscaling_group" "app" {
-  name                      = "${var.name}-app"
-  min_size                  = var.min_size
-  max_size                  = var.max_size
-  desired_capacity          = var.desired_capacity
-  vpc_zone_identifier       = var.app_subnet_ids
-  target_group_arns         = [aws_lb_target_group.app.arn]
-  health_check_type         = "ELB"
-  health_check_grace_period = 90
+  name                = "${var.name}-app"
+  min_size            = var.min_size
+  max_size            = var.max_size
+  desired_capacity    = var.desired_capacity
+  vpc_zone_identifier = var.app_subnet_ids
+  target_group_arns   = [aws_lb_target_group.app.arn]
+  health_check_type   = "ELB"
+  # Configuring at boot takes minutes. A 90-second grace period would make
+  # the group replace each server before it finished.
+  health_check_grace_period = local.configure ? 900 : 90
   default_instance_warmup   = 30
 
   # terraform apply waits until this many servers pass the ALB health check.

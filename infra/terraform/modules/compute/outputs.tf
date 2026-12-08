@@ -16,6 +16,11 @@ output "alb_arn_suffix" {
   value       = aws_lb.this.arn_suffix
 }
 
+output "target_group_arn" {
+  description = "For the experiment 3 script, which watches target health."
+  value       = aws_lb_target_group.app.arn
+}
+
 output "target_group_arn_suffix" {
   value = aws_lb_target_group.app.arn_suffix
 }

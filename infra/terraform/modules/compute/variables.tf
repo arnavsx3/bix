@@ -76,3 +76,29 @@ variable "certificate_arn" {
   type        = string
   default     = null
 }
+
+variable "boot_mode" {
+  description = "baked: servers run the golden AMI. configure: servers run plain Amazon Linux 2023 and apply the Ansible playbook at boot (experiment 3, ADR 0019)."
+  type        = string
+  default     = "baked"
+  validation {
+    condition     = contains(["baked", "configure"], var.boot_mode)
+    error_message = "boot_mode must be baked or configure."
+  }
+}
+
+variable "configure_repository" {
+  description = "GitHub repository the configure boot mode clones."
+  type        = string
+  default     = "arnavsx3/bix"
+}
+
+variable "configure_git_ref" {
+  description = "Commit, tag or branch the configure boot mode checks out. Use the golden AMI's commit, so both modes run the same code."
+  type        = string
+  default     = "main"
+  validation {
+    condition     = can(regex("^[0-9A-Za-z._/-]+$", var.configure_git_ref))
+    error_message = "configure_git_ref may only contain letters, digits and . _ / -"
+  }
+}

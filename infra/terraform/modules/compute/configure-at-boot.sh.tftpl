@@ -1,0 +1,37 @@
+#!/bin/bash
+# Experiment 3 (ADR 0019): turns a plain Amazon Linux 2023 server into a Bix
+# app server at boot, with the same Ansible playbook Packer bakes into the
+# golden AMI. Rendered by Terraform and run once, as root, by cloud-init.
+# Progress goes to /var/log/bix-configure-at-boot.log.
+set -euo pipefail
+exec >>/var/log/bix-configure-at-boot.log 2>&1
+echo "start $(date -u +%FT%T.%3NZ)"
+export HOME=/root
+export PATH="/usr/local/bin:/root/.local/bin:$PATH"
+
+[ "$(uname -m)" = aarch64 ] || { echo "expected an arm64 server" >&2; exit 1; }
+
+dnf -y -q install git-core python3.13 tar gzip
+
+# uv, checked against the same SHA256 the app role uses.
+curl -fsSL --retry 5 -o /tmp/uv.tar.gz \
+  "https://github.com/astral-sh/uv/releases/download/${uv_version}/uv-aarch64-unknown-linux-gnu.tar.gz"
+echo "${uv_sha256}  /tmp/uv.tar.gz" | sha256sum -c -
+tar -xzf /tmp/uv.tar.gz -C /usr/local/bin --strip-components=1 \
+  uv-aarch64-unknown-linux-gnu/uv
+rm -f /tmp/uv.tar.gz
+
+uv tool install --quiet --python python3.13 "ansible-core${ansible_core}"
+
+git clone --quiet "https://github.com/${repository}.git" /opt/bix-src
+git -C /opt/bix-src checkout --quiet --detach "${git_ref}"
+echo "configuring from $(git -C /opt/bix-src rev-parse --short HEAD)"
+
+cd /opt/bix-src/ansible
+ansible-galaxy collection install -p .collections 'ansible.posix:>=2.0.0,<3.0.0'
+# One play builds the wheel on "localhost" and the other configures every
+# other host, so the server is named app-server and reached locally.
+ansible-playbook -i 'app-server,' -c local playbooks/golden-ami.yml
+
+systemctl start bix-config.service bix-app.service amazon-cloudwatch-agent.service
+echo "done $(date -u +%FT%T.%3NZ)"

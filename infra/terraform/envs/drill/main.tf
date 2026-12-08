@@ -65,6 +65,10 @@ locals {
   # Newest first. Null when no AMI exists yet.
   primary_ami = var.ami_id != "" ? var.ami_id : try(data.aws_ami_ids.app_primary.ids[0], null)
   standby_ami = try(data.aws_ami_ids.app_standby[0].ids[0], null)
+  # Experiment 3 configures at boot from the commit the golden AMI was
+  # built from, so both boot modes run the same code (ADR 0019).
+  ami_git_sha  = try(data.aws_ami.chosen_primary[0].tags["git_sha"], "unknown")
+  boot_git_ref = local.ami_git_sha != "unknown" ? local.ami_git_sha : "main"
 }
 
 # Generated once per environment. The replica inherits it (ADR 0007).
@@ -150,6 +154,8 @@ module "compute_standby" {
   parameter_path_arn       = module.database_standby[0].parameter_path_arn
   parameter_arns           = module.database_standby[0].parameter_arns
   certificate_arn          = local.dns ? module.dns[0].standby_certificate_arn : null
+  boot_mode                = var.standby_boot_mode
+  configure_git_ref        = local.boot_git_ref
 }
 
 module "database_standby" {
