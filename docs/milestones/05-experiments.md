@@ -37,7 +37,10 @@ reports the target healthy. About USD 0.50.
 The drill workflow runs Infracost on the Terraform plan of the standby
 region and stores the monthly figure in the drill report, so the cost of warm
 standby and pilot light comes from committed reports like every other number.
-Infracost needs a free API key, stored as a GitHub secret.
+Infracost needs a free API key, stored as the `INFRACOST_API_KEY` GitHub
+secret. Without it, drills still run and their reports have no cost. Which
+resources count as standby is in
+[ADR 0018](../adr/0018-standby-cost-from-infracost.md).
 
 ## Build order
 
