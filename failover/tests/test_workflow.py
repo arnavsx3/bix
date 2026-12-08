@@ -127,8 +127,8 @@ SOURCE = "arn:aws:rds:us-east-1:111111111111:db:bix-primary"
 @pytest.mark.parametrize(
     ("db", "expected"),
     [
+        # Field names as a real execution returned them on 2026-12-08.
         ({"ReadReplicaSourceDBInstanceIdentifier": SOURCE}, "Fail over"),
-        ({"ReadReplicaSourceDbInstanceIdentifier": SOURCE}, "Fail over"),
         ({"DbInstanceStatus": "available"}, "Scale up only"),
     ],
 )

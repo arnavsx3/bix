@@ -26,13 +26,11 @@
     },
     "Still a replica?": {
       "Type": "Choice",
-      "Comment": "A promoted instance has no replication source. Then only the scale-up is left to do. Both spellings of the field are checked until a deploy confirms which one the SDK integration returns.",
+      "Comment": "A promoted instance has no replication source. Then only the scale-up is left to do. The SDK integration returns DbInstances and DbInstanceStatus, but ReadReplicaSourceDBInstanceIdentifier, as seen in a real execution.",
       "Choices": [
         {
-          "Or": [
-            { "Variable": "$.replica.db.ReadReplicaSourceDBInstanceIdentifier", "IsPresent": true },
-            { "Variable": "$.replica.db.ReadReplicaSourceDbInstanceIdentifier", "IsPresent": true }
-          ],
+          "Variable": "$.replica.db.ReadReplicaSourceDBInstanceIdentifier",
+          "IsPresent": true,
           "Next": "Fail over"
         }
       ],
@@ -105,10 +103,6 @@
                     { "Variable": "$.check.db.DbInstanceStatus", "StringEquals": "available" },
                     {
                       "Variable": "$.check.db.ReadReplicaSourceDBInstanceIdentifier",
-                      "IsPresent": false
-                    },
-                    {
-                      "Variable": "$.check.db.ReadReplicaSourceDbInstanceIdentifier",
                       "IsPresent": false
                     }
                   ],

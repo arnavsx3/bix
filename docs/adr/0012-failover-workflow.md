@@ -52,5 +52,6 @@ resources, inside the permissions boundary (ADR 0008).
   primary region's APIs, which may be down. The write-up must say this.
 - Testing: structural tests run in CI. The branching logic is tested with
   the free Step Functions `TestState` API and mocked results, without
-  creating a state machine. The RDS response field casing used by the SDK
-  integration is checked in both spellings until a real execution confirms it.
+  creating a state machine. A real execution on 2026-12-08 confirmed the
+  field names the SDK integration returns: `DbInstances` and
+  `DbInstanceStatus`, but `ReadReplicaSourceDBInstanceIdentifier`.
