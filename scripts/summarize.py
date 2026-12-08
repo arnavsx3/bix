@@ -89,6 +89,11 @@ def stat(values: list[float | None]) -> Stat:
     return Stat(statistics.median(known), min(known), max(known), len(known))
 
 
+def standby_cost(report: dict[str, Any]) -> float | None:
+    cost = report.get("meta", {}).get("standby_cost") or {}
+    return cost.get("standby_monthly_usd")
+
+
 def summarise(reports: list[dict[str, Any]]) -> dict[Group, dict[str, Any]]:
     groups: dict[Group, list[dict[str, Any]]] = defaultdict(list)
     for r in reports:
@@ -104,6 +109,7 @@ def summarise(reports: list[dict[str, Any]]) -> dict[Group, dict[str, Any]]:
             "phases": {k: stat([r["rto"][k] for r in rs]) for k, _ in PHASES},
             "lost": stat([float(r["rpo"]["lost_bookings"]) for r in rs]),
             "failed": stat([float(r["requests"]["failed_bookings"]) for r in rs]),
+            "cost": stat([standby_cost(r) for r in rs]),
             "lower_bound": any(r["rpo"]["bound"] != "exact" for r in rs),
             "files": [r["_file"] for r in rs],
         }
@@ -127,8 +133,8 @@ def render_markdown(summary: dict[Group, dict[str, Any]]) -> str:
         "",
         "| Settings | Drills | "
         + " | ".join(label for _, label in PHASES)
-        + " | Lost bookings | Failed requests |",
-        "|---|---|" + "---|" * (len(PHASES) + 2),
+        + " | Lost bookings | Failed requests | Standby cost (USD/month) |",
+        "|---|---|" + "---|" * (len(PHASES) + 3),
     ]
     for group, s in summary.items():
         drills = f"{s['drills']}"
@@ -138,12 +144,14 @@ def render_markdown(summary: dict[Group, dict[str, Any]]) -> str:
         lines.append(
             f"| {group.label} | {drills} | "
             + " | ".join(s["phases"][k].cell() for k, _ in PHASES)
-            + f" | {lost} | {s['failed'].cell(0)} |"
+            + f" | {lost} | {s['failed'].cell(0)} | {s['cost'].cell(2)} |"
         )
     lines += [
         "",
         "Settings are standby mode, then the health check interval times the",
-        "failure threshold.",
+        "failure threshold. Standby cost is the monthly list price of the",
+        "standby region's resources from Infracost, without usage-based",
+        "charges.",
         "",
         "![Recovery time by phase](rto.svg)",
         "",

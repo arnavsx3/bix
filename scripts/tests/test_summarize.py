@@ -14,18 +14,28 @@ spec.loader.exec_module(summarize)
 
 
 def report(
-    drill_id, mode="warm", interval=30, threshold=3, total=300.0, lost=2, bound="exact"
+    drill_id,
+    mode="warm",
+    interval=30,
+    threshold=3,
+    total=300.0,
+    lost=2,
+    bound="exact",
+    cost=None,
 ):
+    meta = {
+        "settings": {
+            "standby_mode": mode,
+            "health_check_interval_s": interval,
+            "failure_threshold": threshold,
+        }
+    }
+    if cost is not None:
+        meta["standby_cost"] = {"standby_monthly_usd": cost}
     return {
         "schema_version": 1,
         "drill_id": drill_id,
-        "meta": {
-            "settings": {
-                "standby_mode": mode,
-                "health_check_interval_s": interval,
-                "failure_threshold": threshold,
-            }
-        },
+        "meta": meta,
         "rto": {
             "detection_s": 40.0,
             "traffic_shift_s": 100.0,
@@ -43,8 +53,8 @@ def reports_dir(tmp_path):
     d = tmp_path / "reports"
     d.mkdir()
     for r in [
-        report("a1", total=300),
-        report("a2", total=320),
+        report("a1", total=300, cost=80.5),
+        report("a2", total=320, cost=80.5),
         report("a3", total=None),
         report("b1", mode="pilot", total=500, lost=5, bound="lower_bound"),
     ]:
@@ -70,7 +80,8 @@ def test_markdown(reports_dir):
     )
     assert "| warm, 30 s x 3 | 3 (1 did not recover) |" in md
     assert "310.0 (300.0-320.0)" in md
-    assert "5 (5-5) (lower bound)" in md
+    assert "5 (5-5) (lower bound) | 1000 (1000-1000) | n/a |" in md
+    assert "| 80.50 (80.50-80.50) |" in md
     assert "[2026-12-10-a1.json](../../reports/drills/2026-12-10-a1.json)" in md
 
 
