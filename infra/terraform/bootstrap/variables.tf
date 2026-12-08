@@ -1,7 +1,15 @@
-variable "github_repository" {
-  description = "GitHub repository allowed to assume the CI roles, as owner/name."
+# GitHub issues tokens with immutable subjects for this repository, which
+# contain the owner and repository IDs, so a renamed or recreated repository
+# with the same name cannot assume the roles. Read the prefix with:
+#   gh api repos/OWNER/REPO/actions/oidc/customization/sub --jq .sub_claim_prefix
+variable "github_subject_prefix" {
+  description = "Start of the OIDC sub claim GitHub sends for the repository, without the trailing colon."
   type        = string
-  default     = "arnavsx3/bix"
+  default     = "repo:arnavsx3@199928164/bix@1486206414"
+  validation {
+    condition     = can(regex("^repo:[^:]+$", var.github_subject_prefix))
+    error_message = "github_subject_prefix must look like repo:owner@id/name@id."
+  }
 }
 
 variable "budget_limit_usd" {

@@ -13,7 +13,11 @@ itself anything.
 ## Decision
 
 - **OIDC.** Both roles trust the account's existing GitHub OIDC provider,
-  with `aud = sts.amazonaws.com` and an exact `sub` match.
+  with `aud = sts.amazonaws.com` and an exact `sub` match. The repository
+  uses GitHub's immutable subjects, so `sub` starts with
+  `repo:arnavsx3@199928164/bix@1486206414` (owner and repository IDs)
+  instead of `repo:arnavsx3/bix`. A different repository created later
+  under the same name cannot assume the roles.
 - **`bix-github-plan`** is for pull requests and pushes to `main`. It has AWS
   `ReadOnlyAccess`, read access to the drill state, permission to write the
   state lock file, and `kms:Decrypt` through SSM only.
