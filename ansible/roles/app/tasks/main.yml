@@ -13,9 +13,9 @@
 
 - name: Download uv
   ansible.builtin.get_url:
-    url: "https://github.com/astral-sh/uv/releases/download/{{ bix_uv_version }}/uv-{{ ansible_architecture }}-unknown-linux-gnu.tar.gz"
+    url: "https://github.com/astral-sh/uv/releases/download/{{ bix_uv_version }}/uv-{{ ansible_facts['architecture'] }}-unknown-linux-gnu.tar.gz"
     dest: "/tmp/uv-{{ bix_uv_version }}.tar.gz"
-    checksum: "sha256:{{ bix_uv_sha256[ansible_architecture] }}"
+    checksum: "sha256:{{ bix_uv_sha256[ansible_facts['architecture']] }}"
     mode: "0644"
 
 - name: Install uv
@@ -25,7 +25,7 @@
     remote_src: true
     extra_opts: [--strip-components=1]
     include:
-      - "uv-{{ ansible_architecture }}-unknown-linux-gnu/uv"
+      - "uv-{{ ansible_facts['architecture'] }}-unknown-linux-gnu/uv"
     creates: /usr/local/bin/uv
     owner: root
     group: root
