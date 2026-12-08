@@ -89,6 +89,12 @@ def render_markdown(report: dict[str, Any]) -> str:
     if settings := meta.get("settings"):
         lines += ["", "## Settings", "", "| Setting | Value |", "|---|---|"]
         lines += [f"| {k} | {v} |" for k, v in settings.items()]
+    if cost := meta.get("standby_cost"):
+        lines += [
+            "",
+            f"**Standby region cost:** USD {cost['standby_monthly_usd']:.2f} per "
+            f"month ({cost['source']}).",
+        ]
     lines += [
         "",
         "## Recovery time (seconds after T0)",

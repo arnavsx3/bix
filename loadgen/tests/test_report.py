@@ -89,6 +89,20 @@ def test_markdown():
     assert "**Replica lag at T0:** 1.2 s" in md
 
 
+def test_markdown_standby_cost():
+    meta = {
+        **META,
+        "standby_cost": {"standby_monthly_usd": 76.871, "source": "infracost"},
+    }
+    md = render_markdown(
+        build_report(drill_id="d1", meta=meta, phases=phases(), audit=audit())
+    )
+    assert "**Standby region cost:** USD 76.87 per month (infracost)." in md
+    assert "Standby region cost" not in render_markdown(
+        build_report(drill_id="d1", meta=META, phases=phases(), audit=audit())
+    )
+
+
 def test_markdown_when_never_recovered():
     report = build_report(
         drill_id="d1", meta={}, phases=phases(write_recovery=None), audit=audit(lost=())

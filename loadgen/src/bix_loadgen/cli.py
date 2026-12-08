@@ -4,6 +4,7 @@
     bix-loadgen report --events events.jsonl --audit-url URL --client-id ID \\
                        --drill-id ID --standby-region REGION [...]
     bix-loadgen drill  --outputs tf-outputs.json --drill-id ID [...]
+    bix-loadgen cost   --infracost infracost.json --meta meta.json
 
 `run` writes a canary booking, then makes bookings and probes until the
 duration ends or it gets SIGTERM or SIGINT. Sending it SIGUSR1 records a
@@ -18,6 +19,9 @@ marker in the events file.
 `drill` runs a whole game day against a built environment (drill.py): load,
 steady-state check, the cut, recovery, audit and report. It changes the
 primary region's network, so it only runs with --yes.
+
+`cost` adds the standby region's monthly cost from an Infracost breakdown to
+the drill's meta file, so the report carries it (cost.py).
 """
 
 import argparse
@@ -108,6 +112,14 @@ def main(argv: list[str] | None = None) -> int:
         "--yes", action="store_true", help="confirm cutting the primary region"
     )
 
+    cost = sub.add_parser("cost", help="add the standby cost to the meta file")
+    cost.add_argument(
+        "--infracost", required=True, type=Path, help="infracost breakdown JSON"
+    )
+    cost.add_argument(
+        "--meta", required=True, type=Path, help="meta JSON file to update"
+    )
+
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
@@ -118,6 +130,8 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_run(args))
     if args.command == "drill":
         return asyncio.run(_drill(args))
+    if args.command == "cost":
+        return _cost(args)
     return asyncio.run(_report(args))
 
 
@@ -224,6 +238,21 @@ async def _drill(args: argparse.Namespace) -> int:
         return 3
     print(json_path)
     print(md_path)
+    return 0
+
+
+def _cost(args: argparse.Namespace) -> int:
+    from bix_loadgen.cost import CostError, standby_cost
+
+    try:
+        cost = standby_cost(json.loads(args.infracost.read_text()))
+    except CostError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    meta = json.loads(args.meta.read_text()) if args.meta.exists() else {}
+    meta["standby_cost"] = cost
+    args.meta.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    print(f"standby: USD {cost['standby_monthly_usd']:.2f} per month")
     return 0
 
 
