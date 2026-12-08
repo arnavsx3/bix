@@ -32,6 +32,12 @@ with a plain Amazon Linux 2023 AMI whose user data runs the same Ansible
 roles. The measurement is the time from the scale-up call until the ALB
 reports the target healthy. About USD 0.50.
 
+`scripts/boot_time.py` runs the rounds and writes the reports. The
+`standby_boot_mode` variable switches the standby between the two images.
+The session's commands are in the
+[drill environment README](../../infra/terraform/envs/drill/README.md#experiment-3-boot-time),
+and the method is in [ADR 0019](../adr/0019-boot-time-experiment.md).
+
 ## Standby cost
 
 The drill workflow runs Infracost on the Terraform plan of the standby

@@ -38,3 +38,27 @@ done
 The tagging API can list a deleted resource for a few minutes after it is
 gone, so an ARN that appears once may be a stale entry. Check again before
 cleaning up by hand.
+## Experiment 3: boot time
+
+Baked AMI vs configuring at boot ([ADR 0019](../../../../docs/adr/0019-boot-time-experiment.md)).
+Both regions run, with no standby servers and automated failover off, so
+the script controls the standby group alone. Run from the repository root
+after `terraform init`:
+
+```bash
+tf() { terraform -chdir=infra/terraform/envs/drill "$@"; }
+vars=(-var session_id=$SESSION -var standby_app_count=0 -var auto_failover=false)
+
+tf apply "${vars[@]}" -var standby_boot_mode=baked      # 20-30 minutes, the replica
+tf output -json > /tmp/outputs.json
+uv run scripts/boot_time.py --outputs /tmp/outputs.json --rounds 5
+
+tf apply "${vars[@]}" -var standby_boot_mode=configure  # changes the launch template
+tf output -json > /tmp/outputs.json
+uv run scripts/boot_time.py --outputs /tmp/outputs.json --rounds 5
+
+tf destroy "${vars[@]}"
+```
+
+Each run writes a report to `reports/drills/`. Commit both, then run
+`uv run scripts/summarize.py`.
