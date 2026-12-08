@@ -81,6 +81,13 @@ bix/
 └── .github/workflows/   # CI, game day and nightly cleanup
 ```
 
+## Results
+
+No drills have run yet. Results will appear in
+[`docs/results/`](docs/results/README.md), generated from the committed
+drill reports, and the method and limitations are in the
+[write-up draft](docs/writeup.md).
+
 ## Roadmap
 
 Each milestone has a detailed plan in
