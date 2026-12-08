@@ -119,12 +119,12 @@ answer to each.
 about USD 190 in credits; the ceiling exists so the project cannot use most of
 them.
 
-Estimates from AWS list prices, to be checked in the AWS Pricing Calculator
-before the first deploy:
+Estimates from AWS list prices, checked against the AWS Price List API on
+2026-12-08 (breakdown below):
 
 | Item | Estimate |
 |---|---|
-| Running environment (2 ALBs, 2 NAT gateways, 3 small ARM instances, 2 micro RDS instances, public IPv4) | about USD 0.30 per hour, about USD 1 per 3-hour session |
+| Running environment (2 ALBs, 2 NAT gateways, 3 small ARM instances, 2 micro RDS instances, public IPv4) | about USD 0.25 per hour before usage charges; the milestone plans use USD 0.30 to cover them. About USD 1 per 3-hour session |
 | About 20 build and debug sessions | about USD 20 |
 | About 10 recorded drills (no FIS charge, see ADR 0002) | about USD 10 |
 | Route 53 hosted zone and health checks | about USD 2 per month |
@@ -132,6 +132,31 @@ before the first deploy:
 
 Free costs: local development of the app and Ansible roles in Docker, and
 GitHub Actions minutes on a public repository.
+
+### Hourly list prices
+
+On-demand list prices for the default drill environment: 2 app servers in
+the primary, 1 warm standby server, all `t4g.micro`. Checked on 2026-12-08
+with the AWS Price List API. These are estimates, not measurements.
+
+| Item | `us-east-1` | `us-west-1` |
+|---|---|---|
+| NAT gateway | USD 0.045 | USD 0.048 |
+| Application Load Balancer | USD 0.0225 | USD 0.0252 |
+| RDS `db.t4g.micro` PostgreSQL, single-AZ | USD 0.016 | USD 0.021 |
+| App servers, `t4g.micro` (2 primary, 1 standby) | USD 0.0168 | USD 0.010 |
+| Public IPv4, 3 per region (NAT gateway, 2 ALB nodes) at USD 0.005 each | USD 0.015 | USD 0.015 |
+| Storage: 20 GB RDS gp3, 8 GB gp3 per server | USD 0.005 | USD 0.005 |
+| **Per region** | **about USD 0.12** | **about USD 0.12** |
+
+Charged by use and left out above: ALB capacity units (USD 0.008 per
+LCU-hour), NAT gateway data processing (USD 0.045 and USD 0.048 per GB),
+replication from `us-east-1` to `us-west-1` (USD 0.02 per GB), CloudWatch
+alarms (USD 0.10 per month, USD 0.30 for high resolution, prorated), and
+Route 53 health checks (USD 0.50 to 0.75 per month plus USD 1 to 2 for each
+of HTTPS and fast interval, prorated to the hours a drill runs). Between
+sessions, the hosted zone costs USD 0.50 per month and AMI snapshots about
+USD 0.05 per GB-month in each region.
 
 ### Cost controls
 
