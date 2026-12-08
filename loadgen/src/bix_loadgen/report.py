@@ -86,6 +86,8 @@ def render_markdown(report: dict[str, Any]) -> str:
     ]
     if url := meta.get("run_url"):
         lines.append(f"- **Workflow run:** {url}")
+    if (cut_s := meta.get("cut_duration_s")) is not None:
+        lines.append(f"- **Cut took:** {cut_s:.2f} s, from the first subnet to T0")
     if settings := meta.get("settings"):
         lines += ["", "## Settings", "", "| Setting | Value |", "|---|---|"]
         lines += [f"| {k} | {v} |" for k, v in settings.items()]

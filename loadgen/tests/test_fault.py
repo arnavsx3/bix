@@ -65,7 +65,9 @@ def test_cut_moves_every_subnet_and_returns_t0(ec2):
     replace(stub, "subnet-b", "new-b")
     stub.add_response("describe_network_acls", acls([], SUBNETS), DESCRIBE)
 
-    result = cut(client, SUBNETS, FAULT_ACL, clock=lambda: 1234.5)
+    times = iter([1234.0, 1234.5])
+    result = cut(client, SUBNETS, FAULT_ACL, clock=lambda: next(times), parallel=False)
+    assert result.started_at == 1234.0
     assert result.t0 == 1234.5
     assert result.after == {"subnet-a": "new-a", "subnet-b": "new-b"}
     assert {a.acl_id for a in result.before} == {DEFAULT_ACL}
@@ -81,7 +83,7 @@ def test_cut_fails_if_a_subnet_could_not_be_moved(ec2):
         expected_params={"AssociationId": ANY, "NetworkAclId": FAULT_ACL},
     )
     with pytest.raises(CutError, match="subnet-b"):
-        cut(client, SUBNETS, FAULT_ACL)
+        cut(client, SUBNETS, FAULT_ACL, parallel=False)
 
 
 def test_cut_verifies_the_result(ec2):
@@ -94,7 +96,7 @@ def test_cut_verifies_the_result(ec2):
         "describe_network_acls", acls(["subnet-b"], ["subnet-a"]), DESCRIBE
     )
     with pytest.raises(CutError, match="not on the fault ACL"):
-        cut(client, SUBNETS, FAULT_ACL)
+        cut(client, SUBNETS, FAULT_ACL, parallel=False)
 
 
 def test_cut_skips_subnets_already_cut(ec2):
@@ -104,7 +106,7 @@ def test_cut_skips_subnets_already_cut(ec2):
     )
     replace(stub, "subnet-b", "new-b")
     stub.add_response("describe_network_acls", acls([], SUBNETS), DESCRIBE)
-    result = cut(client, SUBNETS, FAULT_ACL)
+    result = cut(client, SUBNETS, FAULT_ACL, parallel=False)
     assert result.after["subnet-a"] == f"aclassoc-{FAULT_ACL}-subnet-a"
 
 
@@ -118,7 +120,7 @@ def test_missing_association_is_an_error(ec2):
 def test_no_subnets_is_an_error(ec2):
     client, _ = ec2
     with pytest.raises(CutError):
-        cut(client, [], FAULT_ACL)
+        cut(client, [], FAULT_ACL, parallel=False)
 
 
 def test_restore_moves_subnets_back(ec2):
@@ -127,6 +129,7 @@ def test_restore_moves_subnets_back(ec2):
     result = CutResult(
         t0=1.0,
         fault_acl_id=FAULT_ACL,
+        started_at=0.5,
         before=before,
         after={"subnet-a": "new-a", "subnet-b": "new-b"},
     )
@@ -147,3 +150,40 @@ def associations_from(resp):
         for acl in resp["NetworkAcls"]
         for a in acl["Associations"]
     ]
+
+
+class FakeEc2:
+    """Thread-safe fake that holds each move until all of them have started."""
+
+    def __init__(self, subnets):
+        import threading
+
+        self.on_fault: set[str] = set()
+        self.subnets = subnets
+        self.barrier = threading.Barrier(len(subnets), timeout=5)
+        self.lock = threading.Lock()
+
+    def describe_network_acls(self, Filters):
+        with self.lock:
+            on_default = [s for s in self.subnets if s not in self.on_fault]
+            on_fault = [s for s in self.subnets if s in self.on_fault]
+        return acls(on_default, on_fault)
+
+    def replace_network_acl_association(self, AssociationId, NetworkAclId):
+        subnet = (
+            AssociationId.rsplit("-", 2)[-2] + "-" + AssociationId.rsplit("-", 1)[-1]
+        )
+        # Raises BrokenBarrierError, and so fails the cut, unless every move
+        # is in flight at the same time.
+        self.barrier.wait()
+        with self.lock:
+            self.on_fault.add(subnet)
+        return {"NewAssociationId": f"new-{subnet}"}
+
+
+def test_cut_moves_subnets_in_parallel():
+    subnets = ["subnet-a", "subnet-b", "subnet-c"]
+    fake = FakeEc2(subnets)
+    result = cut(fake, subnets, FAULT_ACL)
+    assert result.after == {s: f"new-{s}" for s in subnets}
+    assert result.started_at <= result.t0

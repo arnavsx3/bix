@@ -5,7 +5,10 @@ the account's Free plan does not include FIS (ADR 0002). Terraform creates the
 deny-all ACL with no subnets; `cut` moves every listed subnet onto it.
 
 T0, the moment of failure in every drill measurement, is the time just after
-the last subnet was moved.
+the last subnet was moved. The moves run in parallel. Run one after another in
+the first AWS test, the last booking succeeded about 2.4 seconds before T0,
+so the first subnets were already cut well before it. The result records when the cut
+started, so reports can show its duration.
 
 `restore` moves the subnets back. Drills never call it, because the
 environment is destroyed afterwards; it exists for debugging a cut by hand.
@@ -14,6 +17,7 @@ environment is destroyed afterwards; it exists for debugging a cut by hand.
 import logging
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -35,6 +39,8 @@ class Association:
 class CutResult:
     t0: float
     fault_acl_id: str
+    # Just before the first subnet move.
+    started_at: float
     # Where each subnet was before the cut, for restore().
     before: list[Association]
     # Association IDs after the cut, which restore() replaces.
@@ -67,6 +73,7 @@ def cut(
     fault_acl_id: str,
     *,
     clock: Callable[[], float] = time.time,
+    parallel: bool = True,
 ) -> CutResult:
     """Moves every subnet to `fault_acl_id` and returns T0.
 
@@ -78,20 +85,34 @@ def cut(
     before = associations(ec2, subnet_ids)
     after: dict[str, str] = {}
     errors: list[str] = []
+    to_move = []
     for subnet_id in subnet_ids:
         current = before[subnet_id]
         if current.acl_id == fault_acl_id:
             after[subnet_id] = current.association_id
-            continue
+        else:
+            to_move.append(current)
+
+    def move(a: Association) -> tuple[str, str | None, str | None]:
         try:
             resp = ec2.replace_network_acl_association(
-                AssociationId=current.association_id, NetworkAclId=fault_acl_id
+                AssociationId=a.association_id, NetworkAclId=fault_acl_id
             )
         except Exception as exc:  # noqa: BLE001 - every failure is reported together
-            errors.append(f"{subnet_id}: {exc}")
-            continue
-        after[subnet_id] = resp["NewAssociationId"]
+            return a.subnet_id, None, str(exc)
+        return a.subnet_id, resp["NewAssociationId"], None
+
+    started_at = clock()
+    # boto3 clients are thread-safe.
+    workers = max(1, len(to_move)) if parallel else 1
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(move, to_move))
     t0 = clock()
+    for subnet_id, new_id, error in sorted(results):
+        if error is not None:
+            errors.append(f"{subnet_id}: {error}")
+        else:
+            after[subnet_id] = new_id
     if errors:
         raise CutError("cut incomplete: " + "; ".join(errors))
 
@@ -99,9 +120,19 @@ def cut(
     not_cut = sorted(s for s, a in now.items() if a.acl_id != fault_acl_id)
     if not_cut:
         raise CutError(f"subnets not on the fault ACL after the cut: {not_cut}")
-    log.info("cut %d subnets onto %s at %.3f", len(subnet_ids), fault_acl_id, t0)
+    log.info(
+        "cut %d subnets onto %s at %.3f, in %.2f s",
+        len(subnet_ids),
+        fault_acl_id,
+        t0,
+        t0 - started_at,
+    )
     return CutResult(
-        t0=t0, fault_acl_id=fault_acl_id, before=list(before.values()), after=after
+        t0=t0,
+        fault_acl_id=fault_acl_id,
+        started_at=started_at,
+        before=list(before.values()),
+        after=after,
     )
 
 

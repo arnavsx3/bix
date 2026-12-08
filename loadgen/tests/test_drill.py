@@ -62,7 +62,8 @@ def fake_cut(app: FakeApp, lose: set[int]):
             timer = threading.Timer(delay, setattr, (app, "stage", stage))
             timer.daemon = True
             timer.start()
-        return CutResult(t0=clock(), fault_acl_id=fault_acl_id, before=[])
+        now = clock()
+        return CutResult(t0=now, fault_acl_id=fault_acl_id, started_at=now, before=[])
 
     return cut
 

@@ -22,8 +22,12 @@ Do the same thing without FIS:
   no subnets associated.
 - The game day script records the current ACL association of every primary
   subnet, then calls `ec2:ReplaceNetworkAclAssociation` to move each subnet to
-  the deny-all ACL. The time of the last successful call is the failure time
-  `T0` in the drill report.
+  the deny-all ACL. The calls run in parallel. In the first test on AWS
+  they ran one after another, and the last successful booking was sent
+  about 2.4 seconds before `T0`, so the first subnets were cut well before
+  `T0`. The time just after the last call returns is the
+  failure time `T0` in the drill report, which also records how long the
+  cut took.
 - The script never restores the original ACLs during a drill. The environment
   is destroyed afterwards. Because Terraform owns the deny-all ACL, `terraform
   destroy` removes it with the VPC.

@@ -89,6 +89,14 @@ def test_markdown():
     assert "**Replica lag at T0:** 1.2 s" in md
 
 
+def test_markdown_cut_duration():
+    meta = {**META, "cut_duration_s": 0.4}
+    md = render_markdown(
+        build_report(drill_id="d1", meta=meta, phases=phases(), audit=audit())
+    )
+    assert "- **Cut took:** 0.40 s, from the first subnet to T0" in md
+
+
 def test_markdown_standby_cost():
     meta = {
         **META,

@@ -153,6 +153,7 @@ async def run_drill(
                     clock=clock,
                 )
                 t0 = result.t0
+                events.marker("cut_started", result.started_at)
                 events.marker(T0_MARKER, t0)
                 log.info("T0 = %.3f", t0)
 
@@ -174,7 +175,12 @@ async def run_drill(
     audit = compare(events.events, stored, t0, region)
     phases = measure(events.events, t0, STANDBY_REGION)
     timeline = workflow_timeline(clients.stepfunctions, env.state_machine_arn, t0)
-    meta = {**config.meta, "rate": config.rate, "failover_workflow": timeline}
+    meta = {
+        **config.meta,
+        "rate": config.rate,
+        "cut_duration_s": round(result.t0 - result.started_at, 2),
+        "failover_workflow": timeline,
+    }
     report = build_report(
         drill_id=config.drill_id, meta=meta, phases=phases, audit=audit
     )
