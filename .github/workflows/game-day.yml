@@ -5,7 +5,8 @@ name: game-day
 #
 # Needs the repository variables from the bootstrap stack (TF_STATE_BUCKET,
 # AWS_DEPLOY_ROLE_ARN), BIX_SUBDOMAIN, a golden AMI, and the GitHub
-# environment `drill`.
+# environment `drill`. With the INFRACOST_API_KEY secret set, the report
+# also carries the standby region's monthly cost (milestone 5).
 
 on:
   workflow_dispatch:
@@ -58,6 +59,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    env:
+      INFRACOST_ENABLED: ${{ secrets.INFRACOST_API_KEY != '' }}
     defaults:
       run:
         working-directory: infra/terraform/envs/drill
@@ -95,8 +98,25 @@ jobs:
       - name: terraform init
         run: terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
 
+      - name: terraform plan
+        run: terraform plan -lock-timeout=5m -out="$RUNNER_TEMP/drill.tfplan"
+      # Prices the plan that is applied next. A pricing failure leaves the
+      # cost out of the report but does not stop the drill.
+      - uses: infracost/actions/setup@v5
+        if: env.INFRACOST_ENABLED == 'true'
+        continue-on-error: true
+        with:
+          api-key: ${{ secrets.INFRACOST_API_KEY }}
+      - name: Price the standby region
+        if: env.INFRACOST_ENABLED == 'true'
+        continue-on-error: true
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/plan.json"' EXIT
+          terraform show -json "$RUNNER_TEMP/drill.tfplan" > "$RUNNER_TEMP/plan.json"
+          infracost breakdown --path "$RUNNER_TEMP/plan.json" \
+            --format json --out-file "$RUNNER_TEMP/infracost.json"
       - name: terraform apply (both regions, 20-30 minutes)
-        run: terraform apply -auto-approve -lock-timeout=5m
+        run: terraform apply -lock-timeout=5m "$RUNNER_TEMP/drill.tfplan"
 
       - name: Read the environment
         run: terraform output -json > "$RUNNER_TEMP/outputs.json"
@@ -129,6 +149,11 @@ jobs:
                 '{git_sha: $sha, run_url: $url, settings: {standby_mode: $mode,
                   health_check_interval_s: $interval, failure_threshold: $threshold,
                   ami: $ami}}' > "$RUNNER_TEMP/meta.json"
+          if [ -f "$RUNNER_TEMP/infracost.json" ]; then
+            uv run --locked bix-loadgen cost \
+              --infracost "$RUNNER_TEMP/infracost.json" --meta "$RUNNER_TEMP/meta.json" \
+              || echo "::warning::standby cost left out of the report"
+          fi
           uv run --locked bix-loadgen drill --yes \
             --outputs "$RUNNER_TEMP/outputs.json" \
             --drill-id "$DRILL_ID" \
