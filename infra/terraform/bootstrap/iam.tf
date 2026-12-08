@@ -250,6 +250,19 @@ data "aws_iam_policy_document" "deploy" {
     }
   }
 
+  # Writing and reading the SecureString database password. CloudTrail showed
+  # these KMS calls, made through SSM, in the first deploy.
+  statement {
+    sid       = "ParametersViaSsm"
+    actions   = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey"]
+    resources = ["*"]
+    condition {
+      test     = "StringLike"
+      variable = "kms:ViaService"
+      values   = [for r in var.regions : "ssm.${r}.amazonaws.com"]
+    }
+  }
+
   statement {
     sid       = "StateList"
     actions   = ["s3:ListBucket"]
