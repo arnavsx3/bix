@@ -361,6 +361,10 @@ resource "aws_autoscaling_group" "app" {
   # terraform apply waits until this many servers pass the ALB health check.
   wait_for_elb_capacity     = var.desired_capacity
   wait_for_capacity_timeout = "10m"
+  # A launch can fail when an AZ is out of t4g capacity, and the group
+  # retries in the other AZ by itself. Without this, Terraform stops at the
+  # first failed launch even though the group recovers.
+  ignore_failed_scaling_activities = true
 
   launch_template {
     id      = aws_launch_template.app.id
