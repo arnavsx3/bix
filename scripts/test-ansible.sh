@@ -40,4 +40,7 @@ fi
 
 echo "== app imports in the container"
 docker exec "$name" /opt/bix/venv/bin/python -c "import bix_app.main; print('ok')"
+echo "== tools write-env needs at boot"
+docker exec "$name" aws --version
+docker exec "$name" curl --version | head -n 1
 echo "PASS"

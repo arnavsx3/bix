@@ -1,7 +1,11 @@
+# write-env needs the AWS CLI and curl at boot. The standard AL2023 AMI
+# ships both, but installing them here keeps the image correct if the base
+# image changes.
 - name: Install Python and tools
   ansible.builtin.dnf:
     name:
       - python3.13
+      - awscli-2
       - logrotate
       - tar
       - gzip
