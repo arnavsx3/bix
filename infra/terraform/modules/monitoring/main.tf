@@ -86,7 +86,10 @@ resource "aws_cloudwatch_metric_alarm" "primary_5xx" {
 # ---------------------------------------------------------------- dashboard
 
 locals {
-  alb_metrics = flatten([
+  # One row per metric. concat(...) removes only the outer list; flatten()
+  # would also flatten each row into loose strings, which PutDashboard
+  # rejects.
+  alb_metrics = concat([
     for r in [
       { region = local.primary, lb = var.primary_alb_arn_suffix, label = "primary" },
       { region = local.standby, lb = var.standby_alb_arn_suffix, label = "standby" },
@@ -94,7 +97,7 @@ locals {
       ["AWS/ApplicationELB", "RequestCount", "LoadBalancer", r.lb, { region = r.region, label = "${r.label} requests", stat = "Sum" }],
       ["AWS/ApplicationELB", "HTTPCode_Target_5XX_Count", "LoadBalancer", r.lb, { region = r.region, label = "${r.label} 5xx", stat = "Sum" }],
     ]
-  ])
+  ]...)
 
   widgets = concat(
     [
