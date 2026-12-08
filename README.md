@@ -4,9 +4,10 @@
 
 **Status: written, not yet deployed.** The code for all five milestones is
 in the repo and passes local checks: unit tests, `terraform validate`,
-tflint, actionlint and Step Functions TestState. On AWS, only the bootstrap
-stack exists so far (state bucket, CI roles, budget). No drill environment
-has been built, so no results exist. Every number in this repo will come from a
+tflint, actionlint and Step Functions TestState. On AWS, the bootstrap stack
+is applied, and both regions have been built, failed over automatically and
+destroyed in a manual test without DNS. No game-day drill has run yet, so no
+results exist. Every number in this repo will come from a
 recorded drill report in `reports/drills/`.
 
 ## What it is
