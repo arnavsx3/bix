@@ -2,8 +2,11 @@
 
 > Two-region disaster recovery on AWS, with measured RTO and RPO.
 
-**Status: planning.** Nothing is built yet and no results exist. Every number
-in this repo will come from a recorded drill report in `reports/drills/`.
+**Status: written, not yet deployed.** The code for all five milestones is
+in the repo and passes local checks: unit tests, `terraform validate`,
+tflint, actionlint and Step Functions TestState. None of it has run on AWS
+yet, so no results exist. Every number in this repo will come from a
+recorded drill report in `reports/drills/`.
 
 ## What it is
 
@@ -55,25 +58,25 @@ job. See [`docs/PLAN.md`](docs/PLAN.md#budget).
 
 ## Repository layout
 
-The layout below is the plan. Directories are added as each milestone lands.
-
 ```text
 bix/
 ├── app/                 # FastAPI booking API
-├── loadgen/             # load generator, availability probe and booking audit
-├── ansible/             # playbooks and roles used by Packer
-├── images/              # Packer templates for the golden AMIs
-├── failover/            # Step Functions failover workflow
+├── loadgen/             # load generator, fault script, audit, reports, drill runner
+├── failover/            # standby probe Lambda and Step Functions failover workflow
+├── ansible/             # playbook and roles baked into the AMI by Packer
+├── images/              # Packer template for the golden AMI
 ├── infra/terraform/
-│   ├── bootstrap/       # state bucket, GitHub OIDC role, budgets
-│   ├── modules/         # network, compute, database, dns, monitoring
+│   ├── bootstrap/       # state bucket, GitHub OIDC roles, permissions boundary,
+│   │                    # budget, hosted zone for the subdomain
+│   ├── modules/         # network, compute, database, dns, failover, monitoring
 │   └── envs/drill/      # the two-region drill environment
-├── scripts/             # cleanup and helper scripts
+├── scripts/             # cleanup, results summary, Ansible test
 ├── reports/drills/      # drill reports (committed)
 ├── docs/
 │   ├── PLAN.md          # project plan
 │   ├── adr/             # architecture decision records
 │   ├── milestones/      # build plan for each milestone
+│   ├── results/         # results page and charts, generated from the reports
 │   └── runbooks/        # failover and cleanup runbooks
 └── .github/workflows/   # CI, game day and nightly cleanup
 ```
