@@ -47,3 +47,10 @@ jobs:
         if: failure()
         working-directory: app
         run: docker compose logs --no-color
+      # A whole drill on the runner: two local "regions" with Postgres
+      # streaming replication, the cut, promotion, audit and report.
+      - name: Local drill
+        run: KEEP=1 e2e/run.sh
+      - name: Local drill logs on failure
+        if: failure()
+        run: docker compose -p bix-e2e -f e2e/compose.yaml logs --no-color
