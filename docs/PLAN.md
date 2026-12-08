@@ -94,10 +94,10 @@ answer to each.
    then look better than it is. Decide which subnets are disrupted, and test
    whether the cut stops replication to `us-west-1`.
 
-   **Proposed:** cut every primary subnet, including the database subnets,
-   and test with the replica's last replay time. If replication continues
-   through the cut, report the audited RPO as a lower bound. See
-   [milestone 4](milestones/04-game-day.md).
+   **Decided ([ADR 0020](adr/0020-cut-stops-replication.md)):** cut every
+   primary subnet, including the database subnets. A test on AWS showed the
+   replica's replay time stops at the cut. Every report still checks this
+   and labels the RPO a lower bound if replication continued.
 3. **Domain (milestone 2).** Choose the existing domain and subdomain. The
    account has no hosted zones and cannot register domains on the Free plan,
    so the plan is a hosted zone for the subdomain in this account, delegated

@@ -41,6 +41,10 @@ ACL.
 
 ## Does the cut stop replication? (open decision 2)
 
+**Answered ([ADR 0020](../adr/0020-cut-stops-replication.md)):** yes. In a
+test on AWS, the replica's replay time stopped at the cut and did not move
+again until promotion.
+
 The ACL swap covers every primary subnet, including the database subnets.
 After the cut, no new booking can reach the primary database, so the
 question is only about bookings confirmed shortly before `T0` that had not

@@ -114,7 +114,10 @@ To be written from the boot-time reports.
 Each report records the replica's last replay time, seen through the
 standby's `/status`. If it moves past `T0`, replication continued through
 the cut and the audited RPO is only a lower bound; the replica lag at `T0`
-is then reported as the upper bound. To be answered from the first drills.
+is then reported as the upper bound. A manual test before the first drill
+found that replication stops at the cut
+([ADR 0020](adr/0020-cut-stops-replication.md)); each drill report checks it
+again.
 
 ## Limitations
 
@@ -122,10 +125,9 @@ is then reported as the upper bound. To be answered from the first drills.
   CloudWatch and Route 53's API in `us-east-1` keep working during the
   drill. The failover path avoids depending on them, but the drill cannot
   prove it would survive their loss.
-- **Replication may continue through the cut.** If RDS replication traffic
-  does not pass through the subnet ACLs, the replica catches up on bookings
-  a real region loss would lose, and the RPO looks better than it is. The
-  reports label this case.
+- **Replication and the cut.** A test showed the cut stops replication
+  (ADR 0020). If a drill ever finds otherwise, its RPO is only a lower
+  bound, and the report says so.
 - **Split brain is not handled.** In a real partial outage, clients that
   can still reach the old primary could write to it after the replica is
   promoted. The drill isolates the primary completely, so it cannot hit
