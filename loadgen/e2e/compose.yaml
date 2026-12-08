@@ -1,0 +1,86 @@
+# A local stand-in for the two regions, for loadgen/e2e/run.sh.
+#
+#   primary: db-primary (Postgres) and api-primary
+#   standby: db-standby (a streaming replica of db-primary) and api-standby
+#   router:  nginx sends traffic to the primary and falls back to the standby
+#            when the primary stops answering, in place of Route 53 failover
+#
+# The cut disconnects api-primary and db-primary from the network, which also
+# stops replication, and the script promotes db-standby the way the failover
+# workflow promotes the RDS replica. Nothing here talks to AWS.
+name: bix-e2e
+
+x-api: &api
+  build: ../../app
+  environment: &api-env
+    BIX_DB_USER: bix
+    BIX_DB_PASSWORD: bix
+    BIX_DB_SSLMODE: disable
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz', timeout=2)"]
+    interval: 2s
+    retries: 30
+
+services:
+  db-primary:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: bix
+      POSTGRES_PASSWORD: bix
+      POSTGRES_DB: bix
+    volumes:
+      - ./primary-init.sh:/docker-entrypoint-initdb.d/primary-init.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "bix"]
+      interval: 2s
+      retries: 30
+
+  db-standby:
+    image: postgres:18
+    user: postgres
+    entrypoint: ["/bin/bash", "/standby-entrypoint.sh"]
+    environment:
+      PGPASSWORD: repl
+    volumes:
+      - ./standby-entrypoint.sh:/standby-entrypoint.sh:ro
+    depends_on:
+      db-primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "bix", "-d", "bix"]
+      interval: 2s
+      retries: 30
+
+  api-primary:
+    <<: *api
+    environment:
+      <<: *api-env
+      BIX_DB_HOST: db-primary
+      BIX_REGION: local-primary
+    depends_on:
+      db-primary:
+        condition: service_healthy
+
+  api-standby:
+    <<: *api
+    environment:
+      <<: *api-env
+      BIX_DB_HOST: db-standby
+      BIX_REGION: local-standby
+    ports:
+      - "127.0.0.1:18082:8080"
+    depends_on:
+      db-standby:
+        condition: service_healthy
+
+  router:
+    image: nginx:1.29-alpine
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "127.0.0.1:18080:8080"
+    depends_on:
+      api-primary:
+        condition: service_healthy
+      api-standby:
+        condition: service_healthy
