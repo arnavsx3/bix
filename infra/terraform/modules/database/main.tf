@@ -53,14 +53,12 @@ resource "aws_vpc_security_group_ingress_rule" "from_app" {
   to_port                      = 5432
 }
 
+# No parameters are set. rds.force_ssl is already 1 by default on PostgreSQL
+# 15 and later, and RDS reports a value equal to the default as a system
+# value, so setting it here showed up as drift on every plan.
 resource "aws_db_parameter_group" "this" {
   name   = var.name
   family = "postgres${split(".", var.engine_version)[0]}"
-
-  parameter {
-    name  = "rds.force_ssl"
-    value = "1"
-  }
 }
 
 resource "aws_db_instance" "this" {
