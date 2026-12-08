@@ -167,6 +167,7 @@ module "database_standby" {
   vpc_id                = module.network_standby[0].vpc_id
   subnet_ids            = module.network_standby[0].db_subnet_ids
   app_security_group_id = module.compute_standby[0].app_security_group_id
+  replica               = true
   replicate_source_db   = module.database_primary.instance_arn
   # Stored in the standby's SSM only; the replica inherits the real one.
   password      = random_password.db.result

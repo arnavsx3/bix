@@ -22,7 +22,9 @@ data "aws_partition" "current" {}
 data "aws_caller_identity" "current" {}
 
 locals {
-  is_replica = var.replicate_source_db != null
+  # A plain flag, not replicate_source_db != null: on a fresh build the
+  # source ARN is unknown at plan time, and count cannot depend on it.
+  is_replica = var.replica
 }
 
 # A cross-region replica of an encrypted database must name a KMS key in its
@@ -64,7 +66,14 @@ resource "aws_db_parameter_group" "this" {
 resource "aws_db_instance" "this" {
   identifier          = var.name
   replicate_source_db = var.replicate_source_db
-  instance_class      = var.instance_class
+
+  lifecycle {
+    precondition {
+      condition     = var.replica == (var.replicate_source_db != null)
+      error_message = "Set replicate_source_db exactly when replica is true."
+    }
+  }
+  instance_class = var.instance_class
 
   # A replica inherits the engine, storage, database name and credentials
   # from its source, so these are set only on a primary.

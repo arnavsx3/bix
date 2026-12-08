@@ -50,8 +50,14 @@ variable "parameter_prefix" {
   default     = "/bix/drill"
 }
 
+variable "replica" {
+  description = "True for a cross-region read replica of replicate_source_db."
+  type        = bool
+  default     = false
+}
+
 variable "replicate_source_db" {
-  description = "ARN of the source database. Set to make this a cross-region read replica."
+  description = "ARN of the source database. Required when replica is true."
   type        = string
   default     = null
 }
