@@ -10,9 +10,11 @@ been used once.
 uv run scripts/cleanup.py leftovers
 ```
 
-Each line is a region, an ARN and the session that created it. An ARN that
-was deleted in the last few minutes can still appear; run it again after 10
-minutes before acting on it.
+Each line is a region, an ARN and the session that created it. The tagging
+API keeps listing deleted resources for a while, so the script checks each
+EC2 and RDS entry with a describe call and drops those that are gone. Other
+resource types are listed as the tagging API reports them; check those in
+the console before deleting anything.
 
 ## 2. Destroy with Terraform first
 

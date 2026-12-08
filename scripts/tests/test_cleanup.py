@@ -114,3 +114,72 @@ def test_leftovers_skips_long_lived_stacks(stack, listed):
         )
         found = cleanup.leftovers({"us-east-1": client})
     assert bool(found) == listed
+
+
+def tagging_client(arns):
+    client = boto3.client("resourcegroupstaggingapi", region_name="us-east-1", **CREDS)
+    stub = Stubber(client)
+    stub.add_response(
+        "get_resources",
+        {
+            "ResourceTagMappingList": [
+                {"ResourceARN": a, "Tags": [{"Key": "session", "Value": "s1"}]}
+                for a in arns
+            ]
+        },
+    )
+    stub.activate()
+    return client
+
+
+INSTANCE = "arn:aws:ec2:us-east-1:1:instance/i-1"
+VOLUME = "arn:aws:ec2:us-east-1:1:volume/vol-1"
+SNAPSHOT = "arn:aws:rds:us-east-1:1:snapshot:rds:bix-primary-1"
+BUCKET = "arn:aws:s3:::something"
+
+
+def test_leftovers_drops_resources_that_are_gone():
+    ec2 = boto3.client("ec2", region_name="us-east-1", **CREDS)
+    rds = boto3.client("rds", region_name="us-east-1", **CREDS)
+    with Stubber(ec2) as e, Stubber(rds) as r:
+        e.add_response(
+            "describe_instances",
+            {"Reservations": [{"Instances": [{"State": {"Name": "terminated"}}]}]},
+            {"InstanceIds": ["i-1"]},
+        )
+        e.add_client_error(
+            "describe_volumes",
+            service_error_code="InvalidVolume.NotFound",
+            expected_params={"VolumeIds": ["vol-1"]},
+        )
+        r.add_client_error(
+            "describe_db_snapshots",
+            service_error_code="DBSnapshotNotFound",
+            expected_params={"DBSnapshotIdentifier": "rds:bix-primary-1"},
+        )
+        found = cleanup.leftovers(
+            {"us-east-1": tagging_client([INSTANCE, VOLUME, SNAPSHOT, BUCKET])},
+            exists=lambda _, arn: cleanup.still_exists(arn, ec2, rds),
+        )
+    # Unknown types are kept, so nothing is hidden.
+    assert found == [f"us-east-1 {BUCKET} session=s1"]
+
+
+def test_leftovers_keeps_a_running_instance():
+    ec2 = boto3.client("ec2", region_name="us-east-1", **CREDS)
+    with Stubber(ec2) as e:
+        e.add_response(
+            "describe_instances",
+            {"Reservations": [{"Instances": [{"State": {"Name": "running"}}]}]},
+        )
+        assert cleanup.still_exists(INSTANCE, ec2, None) is True
+
+
+def test_other_errors_are_not_hidden():
+    ec2 = boto3.client("ec2", region_name="us-east-1", **CREDS)
+    with Stubber(ec2) as e:
+        e.add_client_error(
+            "describe_volumes", service_error_code="UnauthorizedOperation"
+        )
+        with pytest.raises(Exception, match="UnauthorizedOperation"):
+            cleanup.still_exists(VOLUME, ec2, None)

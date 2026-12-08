@@ -9,8 +9,9 @@
 
 `leftovers` lists every resource tagged project=bix in both regions, except
 the long-lived bootstrap stack and the AMIs and snapshots, which prune-amis
-handles. The tagging API can keep listing a deleted resource for a while, so
-run it some minutes after a destroy.
+handles. The tagging API keeps listing deleted resources for up to an hour
+or so, so each EC2 and RDS entry is checked with a describe call and dropped
+if it is gone. Other resource types are reported as listed.
 
 `prune-amis` keeps the newest --keep AMIs named bix-app-* in the primary
 region, and their copies in the standby region with the same names. It
@@ -37,7 +38,51 @@ class Image:
     snapshot_ids: tuple[str, ...]
 
 
-def leftovers(tagging_clients: dict[str, Any]) -> list[str]:
+def still_exists(arn: str, ec2: Any, rds: Any) -> bool:
+    """False if a describe call shows the resource is gone.
+
+    Unknown resource types count as existing, so nothing is hidden.
+    """
+    from botocore.exceptions import ClientError
+
+    parts = arn.split(":", 5)
+    service, resource = parts[2], parts[5]
+    kind, _, rid = resource.partition("/")
+    try:
+        if service == "ec2" and kind == "instance":
+            res = ec2.describe_instances(InstanceIds=[rid])["Reservations"]
+            states = [i["State"]["Name"] for r in res for i in r["Instances"]]
+            return any(s != "terminated" for s in states)
+        if service == "ec2" and kind == "natgateway":
+            gws = ec2.describe_nat_gateways(NatGatewayIds=[rid])["NatGateways"]
+            return any(g["State"] != "deleted" for g in gws)
+        if service == "ec2" and kind == "network-interface":
+            ec2.describe_network_interfaces(NetworkInterfaceIds=[rid])
+        elif service == "ec2" and kind == "security-group":
+            ec2.describe_security_groups(GroupIds=[rid])
+        elif service == "ec2" and kind == "security-group-rule":
+            rules = ec2.describe_security_group_rules(SecurityGroupRuleIds=[rid])
+            return bool(rules["SecurityGroupRules"])
+        elif service == "ec2" and kind == "volume":
+            ec2.describe_volumes(VolumeIds=[rid])
+        elif service == "rds" and resource.startswith("snapshot:"):
+            rds.describe_db_snapshots(DBSnapshotIdentifier=resource.split(":", 1)[1])
+        else:
+            return True
+    except ClientError as exc:
+        code = exc.response["Error"]["Code"]
+        # For example InvalidInstanceID.NotFound or DBSnapshotNotFound.
+        if "NotFound" in code:
+            return False
+        raise
+    return True
+
+
+def leftovers(
+    tagging_clients: dict[str, Any],
+    exists: Any = None,
+) -> list[str]:
+    """Tagged drill resources that still exist. `exists(region, arn)` checks."""
     found = []
     for region, client in tagging_clients.items():
         paginator = client.get_paginator("get_resources")
@@ -47,6 +92,8 @@ def leftovers(tagging_clients: dict[str, Any]) -> list[str]:
             for r in page["ResourceTagMappingList"]:
                 tags = {t["Key"]: t["Value"] for t in r.get("Tags", [])}
                 if tags.get("stack") in LONG_LIVED_STACKS:
+                    continue
+                if exists is not None and not exists(region, r["ResourceARN"]):
                     continue
                 found.append(
                     f"{region} {r['ResourceARN']} session={tags.get('session', '?')}"
@@ -107,11 +154,14 @@ def main(argv: list[str] | None = None) -> int:
     import boto3
 
     if args.command == "leftovers":
+        ec2 = {r: boto3.client("ec2", region_name=r) for r in REGIONS}
+        rds = {r: boto3.client("rds", region_name=r) for r in REGIONS}
         found = leftovers(
             {
                 r: boto3.client("resourcegroupstaggingapi", region_name=r)
                 for r in REGIONS
-            }
+            },
+            exists=lambda region, arn: still_exists(arn, ec2[region], rds[region]),
         )
         for line in found:
             print(line)
