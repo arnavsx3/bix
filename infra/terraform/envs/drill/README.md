@@ -38,6 +38,11 @@ done
 The tagging API can list a deleted resource for a few minutes after it is
 gone, so an ARN that appears once may be a stale entry. Check again before
 cleaning up by hand.
+
+An AZ can run out of `t4g` capacity. The Auto Scaling group then launches
+the server in its other AZ, and `terraform apply` carries on, because the
+group ignores failed scaling activities. A failed launch in the activity
+history is not an error on its own.
 ## Experiment 3: boot time
 
 Baked AMI vs configuring at boot ([ADR 0019](../../../../docs/adr/0019-boot-time-experiment.md)).
