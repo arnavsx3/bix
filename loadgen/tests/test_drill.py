@@ -183,3 +183,31 @@ def test_workflow_timeline():
 
 async def _noop(self, *args, **kwargs):
     return None
+
+
+async def test_recovery_waits_out_a_second_outage():
+    """RDS restarts the database after promotion. Writes held only once no
+    booking failed for hold_s, but the first standby write is still returned.
+    """
+    from bix_loadgen.drill import wait_for_recovery
+    from bix_loadgen.events import Event, EventLog, Kind, Target
+
+    def booking(at, ok):
+        return Event(
+            kind=Kind.BOOKING,
+            sent_at=at - 0.1,
+            received_at=at,
+            target=Target.MAIN,
+            status=201 if ok else None,
+            served_by="us-west-1" if ok else None,
+            seq=int(at * 10),
+            confirmed=ok,
+        )
+
+    log = EventLog(None)
+    for at, ok in ((101, True), (102, True), (103, False), (104, False), (105, True)):
+        log.add(booking(at, ok))
+    now = iter([106.0, 106.0, 120.0, 120.0])
+    config = DrillConfig(drill_id="d1", hold_s=10, timeout_s=100, poll_s=0)
+    got = await wait_for_recovery(log, 100.0, config, lambda: next(now))
+    assert got == 101

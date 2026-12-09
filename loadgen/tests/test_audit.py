@@ -87,3 +87,41 @@ async def test_fetch_refuses_mixed_regions(monkeypatch):
         await fetch_stored_seqs(
             "http://x.test", "drill-1", transport=httpx.MockTransport(handler)
         )
+
+
+@pytest.mark.anyio
+async def test_fetch_retries_while_the_database_restarts():
+    answers = iter(["refuse", 503, 200])
+
+    def handler(request):
+        answer = next(answers)
+        if answer == "refuse":
+            raise httpx.ConnectError("restarting", request=request)
+        if answer == 503:
+            return httpx.Response(503, json={"error": "db_unavailable"})
+        body = {"seqs": [1, 2], "next_after_seq": None}
+        return httpx.Response(200, json=body, headers={"X-Bix-Region": STANDBY})
+
+    seqs, region = await fetch_stored_seqs(
+        "http://standby.test",
+        "drill-1",
+        transport=httpx.MockTransport(handler),
+        retry_every_s=0,
+    )
+    assert seqs == {1, 2}
+    assert region == STANDBY
+
+
+@pytest.mark.anyio
+async def test_fetch_gives_up_after_retry_time():
+    def handler(request):
+        return httpx.Response(503, json={"error": "db_unavailable"})
+
+    with pytest.raises(RuntimeError, match="audit read failed"):
+        await fetch_stored_seqs(
+            "http://standby.test",
+            "drill-1",
+            transport=httpx.MockTransport(handler),
+            retry_for_s=0,
+            retry_every_s=0,
+        )

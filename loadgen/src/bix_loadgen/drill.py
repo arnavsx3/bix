@@ -208,21 +208,48 @@ def check_steady_state(events: EventLog, config: DrillConfig, now: float) -> Non
 async def wait_for_recovery(
     events: EventLog, t0: float, config: DrillConfig, clock: Callable[[], float]
 ) -> float | None:
-    """Time of the first standby-confirmed booking, once writes have held."""
+    """Time of the first standby-confirmed booking, once writes have held.
+
+    Writes have held when no booking failed for `hold_s` after a
+    standby-confirmed booking. RDS restarts the database shortly after a
+    promotion, so the first successful write can be followed by a second
+    short outage; returning before it would audit a database that is down.
+    """
     deadline = t0 + config.timeout_s
     while clock() < deadline:
+        bookings = [
+            e
+            for e in events.events
+            if e.kind is Kind.BOOKING and e.sent_at >= t0 and e.received_at
+        ]
         first = next(
             (
                 e.received_at
-                for e in events.events
-                if e.kind is Kind.BOOKING
-                and e.sent_at >= t0
-                and e.confirmed
-                and e.served_by == STANDBY_REGION
+                for e in bookings
+                if e.confirmed and e.served_by == STANDBY_REGION
             ),
             None,
         )
-        if first is not None and clock() - first >= config.hold_s:
+        last_failure = max(
+            (e.received_at for e in bookings if not e.confirmed), default=t0
+        )
+        steady_since = next(
+            (
+                e.received_at
+                for e in bookings
+                if e.confirmed
+                and e.served_by == STANDBY_REGION
+                and e.received_at >= last_failure
+            ),
+            None,
+        )
+        if steady_since is not None and clock() - steady_since >= config.hold_s:
+            if steady_since > first:
+                log.info(
+                    "writes failed again after the first standby write; "
+                    "steady from %.1f s after T0",
+                    steady_since - t0,
+                )
             return first
         await asyncio.sleep(config.poll_s)
     return None
