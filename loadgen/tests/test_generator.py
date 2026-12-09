@@ -17,6 +17,7 @@ def settings(**overrides) -> Settings:
         rate=50,
         standby_url="http://standby.test",
         probe_interval=0.05,
+        replica_probe_interval=0.05,
         timeout=0.5,
     )
     values.update(overrides)

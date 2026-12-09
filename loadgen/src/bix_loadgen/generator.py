@@ -7,8 +7,10 @@ see. Every request is recorded as an event (see events.py).
   confirmed only when the app answers 200 or 201. Failed bookings are not
   retried, because a retry would blur when the app recovered.
 - A read probe every second, for a canary booking written before the drill.
-- A status probe every second through the main name, and one through the
-  standby's own name if given, which records the replica's last replay time.
+- A status probe every second through the main name, and one every quarter
+  second through the standby's own name if given, which records the
+  replica's last replay time. The RPO is read from the last of these before
+  the cut, so a shorter interval makes it more precise.
 - The Route 53 health check status every few seconds, if a health check ID is
   given.
 
@@ -46,6 +48,7 @@ class Settings:
     health_check_id: str | None = None
     timeout: float = 2.0
     probe_interval: float = 1.0
+    replica_probe_interval: float = 0.25
     route53_interval: float = 2.0
     max_in_flight: int = 50
 
@@ -227,7 +230,7 @@ class LoadGenerator:
         if self.settings.standby_url:
             loops.append(
                 self._every(
-                    self.settings.probe_interval,
+                    self.settings.replica_probe_interval,
                     stop,
                     lambda: self.status_probe(Target.STANDBY),
                 )
