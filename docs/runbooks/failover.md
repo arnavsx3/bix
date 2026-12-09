@@ -96,7 +96,7 @@ done
 ```
 
 About a minute after promotion, RDS restarts the instance once. Writes
-fail for about 30 seconds and then come back by themselves; do not
+fail for 20 to 40 seconds and then come back by themselves; do not
 promote or restart anything because of it.
 
 Writes can work before this loop ends. In the milestone 2 test, RDS
