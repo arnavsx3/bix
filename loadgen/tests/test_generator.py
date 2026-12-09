@@ -47,8 +47,9 @@ async def test_canary_and_sequenced_bookings(tmp_path):
     assert sorted(seqs[1:]) == list(range(1, len(seqs)))
     assert len(seqs) >= 10
     assert all(e.confirmed and e.served_by == PRIMARY for e in bookings)
-    # Every event made it to the file.
-    assert len(read_events(path)) == len(events.events)
+    assert all(e.created_at == app.created_at for e in bookings)
+    # Every event made it to the file, with the database time.
+    assert read_events(path) == events.events
 
 
 async def test_records_each_failover_stage():
@@ -62,6 +63,7 @@ async def test_records_each_failover_stage():
 
     bookings = [e for e in events.events if e.kind is Kind.BOOKING]
     errors = {e.error for e in bookings if not e.confirmed}
+    assert all(e.created_at is None for e in bookings if not e.confirmed)
     assert "ConnectError" in errors
     assert "read_only" in errors
     standby_writes = [e for e in bookings if e.confirmed and e.served_by == STANDBY]

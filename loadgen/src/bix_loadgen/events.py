@@ -43,6 +43,10 @@ class Event:
     # Bookings
     seq: int | None = None
     confirmed: bool | None = None
+    # When the primary's database stored the booking, on the database's
+    # clock. Compared with the replica's last replay time, which is on the
+    # same clock, to tell whether the replica had the booking at the cut.
+    created_at: str | None = None
     # Status probes
     db_writable: bool | None = None
     last_replay_at: str | None = None

@@ -138,7 +138,7 @@ class LoadGenerator:
         return event, body
 
     async def book(self, seq: int) -> Event:
-        event, _ = await self._request(
+        event, body = await self._request(
             Kind.BOOKING,
             "POST",
             f"{self.settings.url}/bookings",
@@ -146,6 +146,8 @@ class LoadGenerator:
             json={"client_id": self.settings.client_id, "seq": seq},
             seq=seq,
         )
+        if event.confirmed and isinstance(body, dict):
+            event = replace(event, created_at=body.get("created_at"))
         self.log.add(event)
         return event
 

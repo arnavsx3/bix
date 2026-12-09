@@ -21,6 +21,8 @@ class FakeApp:
         self.stage = "primary"
         self.stored: dict[int, str] = {}
         self.replay_at = "2026-12-08T10:00:00+00:00"
+        # The database time the fake stores new bookings at.
+        self.created_at = "2026-12-08T10:00:00+00:00"
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handle)
@@ -53,7 +55,11 @@ class FakeApp:
             body = json.loads(request.content)
             created = body["seq"] not in self.stored
             self.stored.setdefault(body["seq"], region)
-            return self._json(201 if created else 200, region, {"seq": body["seq"]})
+            return self._json(
+                201 if created else 200,
+                region,
+                {"seq": body["seq"], "created_at": self.created_at},
+            )
         if request.method == "GET" and path.startswith("/bookings/"):
             parts = path.split("/")
             if len(parts) == 4:
