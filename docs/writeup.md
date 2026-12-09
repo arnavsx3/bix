@@ -62,13 +62,18 @@ analysis works only from that file and the audit.
 | Traffic shift | First response from the standby region, to any request |
 | Read recovery | First successful read served by the standby |
 | Write recovery (total RTO) | First successful booking served by the standby |
-| RPO | Confirmed bookings, confirmed before `T0`, missing from the promoted database |
+| RPO | Confirmed bookings the replica did not have at `T0`, plus any missing from the promoted database ([ADR 0022](adr/0022-rpo-from-replica-position-at-cut.md)) |
 | Failed requests | Booking attempts after `T0` that failed before write recovery |
 | Standby cost | Monthly list price of the standby resources, from Infracost on the drill's own plan ([ADR 0018](adr/0018-standby-cost-from-infracost.md)) |
 
-The audit pages through every stored sequence number in the promoted
-database, through the standby's own name, and compares them with the
-bookings the load generator saw confirmed.
+Two checks find lost bookings. At the cut: the load generator probes the
+standby's `/status` four times a second for the replica's last replay time,
+and records the database time of every booking it sees confirmed. Both
+times come from the primary database's clock. A confirmed booking stored
+after the replica's replay time at `T0` was not on the replica, so a real
+region loss would lose it. After failover: the audit pages through every
+stored sequence number in the promoted database, through the standby's own
+name, and compares them with the confirmed bookings.
 
 ### Experiments
 
@@ -111,13 +116,18 @@ To be written from the boot-time reports.
 
 ### Does the cut stop replication?
 
-Each report records the replica's last replay time, seen through the
-standby's `/status`. If it moves past `T0`, replication continued through
-the cut and the audited RPO is only a lower bound; the replica lag at `T0`
-is then reported as the upper bound. A manual test before the first drill
-found that replication stops at the cut
-([ADR 0020](adr/0020-cut-stops-replication.md)); each drill report checks it
-again.
+No. In the milestone 3 test, the replica replayed transactions the
+primary committed 7 and 47 seconds after the cut. The app could not write
+then, so these were most likely RDS's own writes, and they still reached
+the replica: RDS replication seems to travel outside the subnets' network
+ACLs. An earlier test had seemed to show the opposite
+([ADR 0020](adr/0020-cut-stops-replication.md)), but with the app cut
+nothing new was committed, so it could not tell.
+
+That is why the RPO is measured from the replica's position at the cut
+([ADR 0022](adr/0022-rpo-from-replica-position-at-cut.md)). Each report
+also says whether the replica kept replaying after the cut, and how many
+bookings the audit after failover found missing.
 
 ## Limitations
 
@@ -125,9 +135,11 @@ again.
   CloudWatch and Route 53's API in `us-east-1` keep working during the
   drill. The failover path avoids depending on them, but the drill cannot
   prove it would survive their loss.
-- **Replication and the cut.** A test showed the cut stops replication
-  (ADR 0020). If a drill ever finds otherwise, its RPO is only a lower
-  bound, and the report says so.
+- **Replication and the cut.** The cut does not stop replication, so the
+  RPO comes from the replica's position at the cut (ADR 0022). That count
+  can be slightly high: up to a quarter second of bookings that reached
+  the replica just before `T0`, and any it had received but not yet
+  replayed, count as lost.
 - **Split brain is not handled.** In a real partial outage, clients that
   can still reach the old primary could write to it after the replica is
   promoted. The drill isolates the primary completely, so it cannot hit

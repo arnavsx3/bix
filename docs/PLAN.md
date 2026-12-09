@@ -23,7 +23,9 @@ destroys everything.
    scales up the app servers.
 5. The load generator records the first successful read and the first
    successful booking served by the standby region.
-6. The audit compares every confirmed booking against the promoted database.
+6. The drill counts the confirmed bookings the replica did not have at the
+   cut, and the audit compares every confirmed booking against the promoted
+   database ([ADR 0022](adr/0022-rpo-from-replica-position-at-cut.md)).
 7. A drill report (JSON and Markdown) is written to `reports/drills/`.
 8. Terraform destroys everything. This step runs even if the drill fails.
 
@@ -49,6 +51,8 @@ destroys everything.
   traffic shift (until the first request reaches the standby), database
   promotion (until bookings succeed again), and total.
 - **RPO:** number of confirmed bookings lost, and the time window they came from.
+  A booking is lost if the replica did not have it at the cut, or if it is
+  missing from the promoted database.
 - **Failed requests** during the failover.
 - **Monthly standby cost** for each standby option, calculated with Infracost
   from AWS list prices. Nothing runs for a month to produce this number.
@@ -95,9 +99,12 @@ answer to each.
    whether the cut stops replication to `us-west-1`.
 
    **Decided ([ADR 0020](adr/0020-cut-stops-replication.md)):** cut every
-   primary subnet, including the database subnets. A test on AWS showed the
-   replica's replay time stops at the cut. Every report still checks this
-   and labels the RPO a lower bound if replication continued.
+   primary subnet, including the database subnets.
+   **Revised ([ADR 0022](adr/0022-rpo-from-replica-position-at-cut.md)):**
+   the milestone 3 test showed replication continues after the cut, probably
+   outside the subnets' network ACLs. The RPO is now measured from the
+   replica's position at the cut, which is what a real region loss would
+   leave, plus anything the audit finds missing.
 3. **Domain (milestone 2).** Choose the existing domain and subdomain. The
    account has no hosted zones and cannot register domains on the Free plan,
    so the plan is a hosted zone for the subdomain in this account, delegated

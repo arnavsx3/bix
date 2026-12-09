@@ -1,6 +1,6 @@
 # 0020. The cut covers every primary subnet and stops replication
 
-- **Status:** accepted
+- **Status:** superseded by 0022
 - **Date:** 2026-12-08
 
 ## Context
@@ -21,6 +21,13 @@ than a real region loss would cause.
   reports the replica lag at `T0` as the upper bound.
 
 ## Evidence
+
+**Update, 2026-12-09:** this evidence was wrong. With the app cut, nothing
+new was committed, so the replay time stood still whether or not
+replication continued. The milestone 3 test showed the replica replaying
+transactions committed after the cut. The cut itself stands; the RPO is
+now measured as [ADR 0022](0022-rpo-from-replica-position-at-cut.md)
+describes.
 
 A manual test on 2026-12-08 ran both regions without DNS, made bookings
 against the primary, and cut all six primary subnets with `fault.cut`.

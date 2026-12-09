@@ -18,7 +18,9 @@ primary region off while bookings are being made, then measures:
 - **RTO:** how long users could not use the app, measured from outside AWS and
   broken into detection, traffic shift and database promotion.
 - **RPO:** exactly which confirmed bookings were lost. Every booking carries a
-  sequence number, and an audit checks each one against the promoted database.
+  sequence number. The drill counts the confirmed bookings the replica did
+  not have at the moment of the cut, and an audit checks each one against
+  the promoted database ([ADR 0022](docs/adr/0022-rpo-from-replica-position-at-cut.md)).
 
 After the drill, everything is destroyed. The environment exists only while a
 drill or test is running.
@@ -33,7 +35,8 @@ drill or test is running.
 4. The Route 53 health check fails and traffic moves to the standby region. A
    Step Functions workflow in the standby region promotes the RDS read replica
    and scales up the app servers.
-5. The audit counts lost bookings and writes a drill report.
+5. The drill counts the bookings the replica did not have at the cut, the
+   audit checks the promoted database, and a drill report is written.
 6. Terraform destroys everything, even if the drill failed.
 
 ## Architecture

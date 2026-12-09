@@ -31,8 +31,9 @@ ACL.
 | Database promotion | First successful booking served by the standby |
 | Total RTO | Same as database promotion |
 
-- **RPO:** confirmed bookings, with a confirmation time before `T0`, that are
-  missing from the promoted database, and the time range they came from.
+- **RPO:** confirmed bookings the replica did not have at `T0`, plus any
+  missing from the promoted database, and the time range they came from
+  ([ADR 0022](../adr/0022-rpo-from-replica-position-at-cut.md)).
 - **Failed requests:** every booking attempt between `T0` and the end of the
   total RTO that did not succeed.
 - The load generator opens a new connection for every request, so DNS
@@ -41,9 +42,12 @@ ACL.
 
 ## Does the cut stop replication? (open decision 2)
 
-**Answered ([ADR 0020](../adr/0020-cut-stops-replication.md)):** yes. In a
-test on AWS, the replica's replay time stopped at the cut and did not move
-again until promotion.
+**Answered: no ([ADR 0022](../adr/0022-rpo-from-replica-position-at-cut.md)).**
+[ADR 0020](../adr/0020-cut-stops-replication.md) first concluded that it
+does, from a test where nothing was committed after the cut. In the
+milestone 3 test, the replica replayed transactions the primary committed
+after the cut. The RPO is therefore measured from the replica's position at
+`T0`.
 
 The ACL swap covers every primary subnet, including the database subnets.
 After the cut, no new booking can reach the primary database, so the
@@ -52,10 +56,11 @@ replicated yet. If RDS replication traffic does not pass through the
 subnet's network ACL, the replica keeps catching up after the cut, and the
 audit would find fewer losses than a real region loss would cause.
 
-Test: `/status` on the standby reports the replica's last replay time. If the
-replay time moves past `T0`, replication continued through the cut. In that
-case every report labels the audited RPO as a lower bound, and also reports
-the replica lag at `T0` as the upper bound.
+Measurement: `/status` on the standby reports the replica's last replay
+time, and each booking response carries the time the primary stored it,
+both on the database's clock. Bookings stored after the replica's replay
+time at `T0` count as lost, as do any the audit cannot find. Each report
+also says whether the replay time moved after `T0`.
 
 ## Reports
 

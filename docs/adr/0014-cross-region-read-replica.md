@@ -36,6 +36,6 @@ region.
 - Building the replica takes most of the 20 to 30 minutes of each
   two-region build, because RDS copies a snapshot across regions first.
 - Replication is asynchronous, so some confirmed bookings can be lost at
-  failover. That loss is what the audit measures.
+  failover. That loss is what the RPO measures (ADR 0022).
 - Cross-region data transfer is billed per GB, a few cents per drill at
   this booking rate.

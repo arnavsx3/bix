@@ -64,7 +64,8 @@ resources count as standby is in
   CloudWatch in `us-east-1` keep working during the drill.
 - Split brain is possible in a real partial outage and is not handled.
 - Small sample sizes.
-- The RPO bound from open decision 2.
+- The cut does not stop replication, so the RPO comes from the replica's
+  position at the cut (ADR 0022), with its margin.
 
 ## Cost
 
