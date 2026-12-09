@@ -1,0 +1,810 @@
+{
+  "schema_version": 2,
+  "drill_id": "gd-48397854004-1",
+  "generated_at": "2026-12-09T21:04:32+00:00",
+  "meta": {
+    "git_sha": "3a31edd227d9dea17c51d8f12025ab8bda270ccb",
+    "run_url": "https://github.com/arnavsx3/bix/actions/runs/48397854004",
+    "settings": {
+      "standby_mode": "pilot",
+      "health_check_interval_s": 30,
+      "failure_threshold": 3,
+      "ami": "ami-07a2a7920cd95ddf1"
+    },
+    "standby_cost": {
+      "standby_monthly_usd": 56.8,
+      "resources": 12,
+      "modules": [
+        "module.network_standby",
+        "module.compute_standby",
+        "module.database_standby",
+        "module.failover"
+      ],
+      "source": "infracost, AWS list prices, usage-based charges excluded"
+    },
+    "rate": 5.0,
+    "cut_duration_s": 0.3,
+    "failover_workflow": [
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ExecutionStarted",
+        "state": null,
+        "at_s": 130.57
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Describe replica",
+        "at_s": 130.59
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Describe replica",
+        "at_s": 130.77
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Still a replica?",
+        "at_s": 130.77
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Still a replica?",
+        "at_s": 130.77
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ParallelStateEntered",
+        "state": "Fail over",
+        "at_s": 130.77
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Promote replica",
+        "at_s": 130.77
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Scale up app servers",
+        "at_s": 130.77
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Scale up app servers",
+        "at_s": 131.19
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Promote replica",
+        "at_s": 131.29
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 131.29
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 146.34
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 146.34
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 146.57
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 146.57
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 146.57
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 146.57
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 161.62
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 161.62
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 161.82
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 161.82
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 161.82
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 161.82
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 176.87
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 176.87
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 177.04
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 177.04
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 177.04
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 177.04
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 192.09
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 192.09
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 192.3
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 192.3
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 192.3
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 192.3
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 207.35
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 207.35
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 207.56
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 207.56
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 207.56
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 207.56
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 222.61
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 222.61
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 222.81
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 222.81
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 222.81
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 222.81
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 237.86
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 237.86
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 238.04
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 238.04
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 238.04
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 238.04
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 253.09
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 253.09
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 253.31
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 253.31
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 253.31
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 253.31
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 268.36
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 268.36
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 268.56
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 268.56
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 268.56
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 268.56
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 283.65
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 283.65
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 283.82
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 283.82
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 283.82
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 283.82
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 298.86
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 298.86
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 299.05
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 299.05
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 299.05
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 299.05
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 314.09
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 314.09
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 314.31
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 314.31
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 314.31
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 314.31
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 329.34
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 329.34
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 329.56
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 329.56
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 329.56
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 329.56
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 344.61
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 344.61
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 344.8
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 344.8
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 344.8
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 344.8
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 359.85
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 359.85
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 360.02
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 360.02
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 360.02
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 360.02
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 375.06
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 375.06
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 375.28
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 375.28
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 375.28
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 375.28
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 390.34
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 390.34
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 390.54
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 390.54
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 390.54
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 390.54
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 405.6
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 405.6
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 405.77
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 405.77
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 405.77
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "SucceedStateEntered",
+        "state": "Database promoted",
+        "at_s": 405.77
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "SucceedStateExited",
+        "state": "Database promoted",
+        "at_s": 405.77
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ParallelStateExited",
+        "state": "Fail over",
+        "at_s": 405.77
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "SucceedStateEntered",
+        "state": "Failover done",
+        "at_s": 405.77
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "SucceedStateExited",
+        "state": "Failover done",
+        "at_s": 405.77
+      },
+      {
+        "execution": "0e2909ad-a9d0-8d40-dbef-b3df280b421a_3fe6c969-c30b-d1c2-b5a7-1f91a0e591bb",
+        "event": "ExecutionSucceeded",
+        "state": null,
+        "at_s": 405.81
+      }
+    ]
+  },
+  "t0": "2026-12-09T20:57:38.859+00:00",
+  "rto": {
+    "detection_s": 96.36,
+    "traffic_shift_s": 165.36,
+    "read_recovery_s": 167.53,
+    "write_recovery_s": 165.36,
+    "total_s": 165.36
+  },
+  "rpo": {
+    "lost_bookings": 0,
+    "method": "audit_only",
+    "missing_at_cut": null,
+    "missing_after_failover": 0,
+    "window_start_s": null,
+    "window_end_s": null,
+    "lost_seqs": [],
+    "lost_seqs_truncated": false
+  },
+  "requests": {
+    "bookings_after_t0": 1386,
+    "failed_bookings": 825,
+    "skipped_bookings": 0
+  },
+  "audit": {
+    "audited_region": "us-west-1",
+    "confirmed": 1098,
+    "stored": 1098,
+    "unconfirmed_stored": 0
+  },
+  "replication": {
+    "last_replay_at_t0": null,
+    "probe_age_s": null,
+    "lag_at_t0_s": null,
+    "progressed_after_t0": null
+  },
+  "standby_region": "us-west-1"
+}
