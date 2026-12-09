@@ -238,7 +238,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p reports/drills
-          cp "$RUNNER_TEMP"/artifact/reports/drills/* reports/drills/
+          # The artifact holds files from the workspace and from
+          # RUNNER_TEMP, so upload-artifact keeps the paths below their
+          # common parent (bix/bix/reports/drills/...). Find the report
+          # instead of assuming a layout.
+          found=$(find "$RUNNER_TEMP/artifact" -path '*/reports/drills/*' -type f \
+            -name "*$DRILL_ID.*")
+          [ -n "$found" ] || { echo "no report for $DRILL_ID in the artifact"; exit 1; }
+          cp $found reports/drills/
           branch="reports/$DRILL_ID"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
