@@ -22,6 +22,8 @@ class Settings:
     # Seconds. Kept short so a dead database fails requests and health
     # checks quickly instead of hanging them.
     db_timeout: float
+    # Seconds between heartbeat writes. 0 turns the heartbeat off.
+    heartbeat_interval: float = 10.0
 
     def conninfo_kwargs(self) -> dict[str, str | int]:
         timeout_ms = int(self.db_timeout * 1000)
@@ -58,4 +60,5 @@ def load_settings() -> Settings:
         region=env.get("BIX_REGION", "local"),
         instance_id=env.get("BIX_INSTANCE_ID", socket.gethostname()),
         db_timeout=float(env.get("BIX_DB_TIMEOUT", "2")),
+        heartbeat_interval=float(env.get("BIX_HEARTBEAT_INTERVAL", "10")),
     )

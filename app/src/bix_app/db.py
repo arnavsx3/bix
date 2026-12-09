@@ -18,7 +18,8 @@ log = logging.getLogger(__name__)
 # the schema.
 _SCHEMA_LOCK_ID = 0x0B1C
 
-SCHEMA_SQL = """
+SCHEMA_SQL = (
+    """
 CREATE TABLE IF NOT EXISTS bookings (
     id          bigserial   PRIMARY KEY,
     client_id   text        NOT NULL,
@@ -28,6 +29,23 @@ CREATE TABLE IF NOT EXISTS bookings (
     created_at  timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT bookings_client_seq_key UNIQUE (client_id, seq)
 )
+""",
+    # One row per app server. RDS reports replica lag as the time since the
+    # replica last replayed a transaction, so without writes it climbs
+    # until RDS's own five-minute write (ADR 0021).
+    """
+CREATE TABLE IF NOT EXISTS heartbeat (
+    instance_id text        PRIMARY KEY,
+    region      text        NOT NULL,
+    beat_at     timestamptz NOT NULL
+)
+""",
+)
+
+_HEARTBEAT = """
+INSERT INTO heartbeat (instance_id, region, beat_at) VALUES (%s, %s, now())
+ON CONFLICT (instance_id)
+DO UPDATE SET region = EXCLUDED.region, beat_at = EXCLUDED.beat_at
 """
 
 _INSERT_BOOKING = """
@@ -136,13 +154,31 @@ class Database:
             try:
                 with self._pool.connection() as conn, conn.transaction():
                     conn.execute("SELECT pg_advisory_xact_lock(%s)", (_SCHEMA_LOCK_ID,))
-                    conn.execute(SCHEMA_SQL)
+                    for statement in SCHEMA_SQL:
+                        conn.execute(statement)
             except (*_UNAVAILABLE, errors.ReadOnlySqlTransaction) as exc:
                 log.warning("schema not created yet: %s", exc)
                 return False
             self._schema_ready = True
             log.info("schema ready")
             return True
+
+    def beat(self) -> bool:
+        """Write this server's heartbeat row. Returns False if it could not.
+
+        Skipped while the database is not writable, as on a replica.
+        """
+        if not self.ensure_schema():
+            return False
+        try:
+            with self._pool.connection() as conn:
+                conn.execute(
+                    _HEARTBEAT, (self._settings.instance_id, self._settings.region)
+                )
+        except (*_UNAVAILABLE, errors.ReadOnlySqlTransaction) as exc:
+            log.debug("heartbeat skipped: %s", exc)
+            return False
+        return True
 
     def create_booking(
         self, client_id: str, seq: int, payload: str | None

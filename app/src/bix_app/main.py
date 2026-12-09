@@ -14,6 +14,7 @@ which region answered even when the request failed.
 """
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Annotated
@@ -67,11 +68,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
     db = Database(settings)
 
+    def heartbeat(stop: threading.Event) -> None:
+        while not stop.wait(settings.heartbeat_interval):
+            try:
+                db.beat()
+            except Exception:
+                log.exception("heartbeat failed")
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         db.open()
         db.ensure_schema()
+        stop = threading.Event()
+        beater = None
+        if settings.heartbeat_interval > 0:
+            beater = threading.Thread(
+                target=heartbeat, args=(stop,), name="heartbeat", daemon=True
+            )
+            beater.start()
         yield
+        stop.set()
+        if beater is not None:
+            beater.join(timeout=settings.db_timeout + 1)
         db.close()
 
     app = FastAPI(title="Bix booking API", version=__version__, lifespan=lifespan)
