@@ -13,8 +13,11 @@ register domains. The project owner has a domain at another DNS provider.
 
 - The bootstrap stack creates a public hosted zone for one subdomain of the
   existing domain, set with the `subdomain` variable:
-  `bix.synapes-dev.online`. The parent domain's DNS is hosted at Hostinger,
-  where the NS records for `bix` are added.
+  `bix.synapes-dev.online`. The domain is registered at Hostinger, which
+  cannot hold NS records for a subdomain. So the parent domain's DNS is in
+  Route 53 too: a second zone for `synapes-dev.online` (USD 0.50 per month)
+  holds only the NS records that delegate `bix`, and the domain's
+  nameservers at Hostinger point at it. The domain had no other records.
 - The owner adds the zone's four name servers as NS records for that
   subdomain at the parent domain's DNS provider. Nothing else at the parent
   domain changes.

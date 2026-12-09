@@ -52,3 +52,13 @@ variable "subdomain" {
     error_message = "subdomain must be a lowercase DNS name such as bix.example.com."
   }
 }
+
+variable "parent_domain" {
+  description = "Parent domain of subdomain, hosted in Route 53 because its registrar cannot delegate subdomains. Empty means the parent's DNS is elsewhere."
+  type        = string
+  default     = "synapes-dev.online"
+  validation {
+    condition     = var.parent_domain == "" || endswith(var.subdomain, ".${var.parent_domain}")
+    error_message = "subdomain must be inside parent_domain."
+  }
+}

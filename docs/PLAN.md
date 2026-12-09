@@ -105,8 +105,10 @@ answer to each.
    (USD 0.50 per month) lives in the bootstrap stack so the delegation
    survives each drill's destroy. Each region needs its own ACM certificate,
    validated through DNS. **Decided:** `bix.synapes-dev.online`, a
-   subdomain of the owner's domain, whose DNS is at Hostinger. The hosted
-   zone exists; the four NS records are added at Hostinger. See
+   subdomain of the owner's domain. Hostinger, the registrar, cannot
+   delegate subdomains, so the parent domain's DNS is also in Route 53 and
+   delegates the subdomain (ADR 0013). The domain's nameservers at
+   Hostinger point at Route 53. See
    [milestone 2](milestones/02-standby-region.md).
 
 ## Out of scope (stretch goals)
@@ -129,7 +131,7 @@ Estimates from AWS list prices, checked against the AWS Price List API on
 | Running environment (2 ALBs, 2 NAT gateways, 3 small ARM instances, 2 micro RDS instances, public IPv4) | about USD 0.25 per hour before usage charges; the milestone plans use USD 0.30 to cover them. About USD 1 per 3-hour session |
 | About 20 build and debug sessions | about USD 20 |
 | About 10 recorded drills (no FIS charge, see ADR 0002) | about USD 10 |
-| Route 53 hosted zone and health checks | about USD 2 per month |
+| Route 53 hosted zones (subdomain and parent domain) and health checks | about USD 2.50 per month |
 | **Total** | **about USD 35–45** |
 
 Free costs: local development of the app and Ansible roles in Docker, and

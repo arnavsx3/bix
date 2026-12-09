@@ -24,6 +24,11 @@ output "hosted_zone_id" {
 }
 
 output "name_servers" {
-  description = "Add these as NS records for the subdomain at the parent domain's DNS provider."
+  description = "Name servers of the subdomain's zone. The parent zone delegates to them."
   value       = one(aws_route53_zone.project[*].name_servers)
+}
+
+output "parent_name_servers" {
+  description = "Set these as the parent domain's nameservers at its registrar."
+  value       = one(aws_route53_zone.parent[*].name_servers)
 }
