@@ -7,7 +7,7 @@ T0 = 1_000.0
 PRIMARY, STANDBY = "us-east-1", "us-west-1"
 
 
-def booking(sent, *, status=201, region=PRIMARY, seq=1, latency=0.05):
+def booking(sent, *, status=201, region=PRIMARY, seq=1, latency=0.05, created_at=None):
     ok = status in (200, 201)
     return Event(
         kind=Kind.BOOKING,
@@ -19,6 +19,7 @@ def booking(sent, *, status=201, region=PRIMARY, seq=1, latency=0.05):
         seq=seq,
         confirmed=ok,
         error=None if ok else ("read_only" if status == 503 else "ConnectError"),
+        created_at=created_at,
     )
 
 
@@ -110,8 +111,29 @@ def test_replication_stopped_at_cut():
     ]
     repl = replication(events, T0)
     assert repl.last_replay_at_t0 == pytest.approx(998.8)
-    assert repl.lag_at_t0_s == pytest.approx(1.2)
+    # The probe sent at T0 - 1 was answered 0.05 s later.
+    assert repl.probe_age_s == pytest.approx(0.95)
+    # No bookings with the database time, so no lag.
+    assert repl.lag_at_t0_s is None
     assert repl.progressed_after_t0 is False
+
+
+def test_lag_is_on_the_database_clock():
+    events = [
+        booking(T0 - 2, seq=1, created_at="1970-01-01T00:16:38.000+00:00"),
+        booking(T0 - 1, seq=2, created_at="1970-01-01T00:16:39.500+00:00"),
+        standby_status(T0 - 1, "1970-01-01T00:16:38.000+00:00"),
+        # Stored by the standby after failover, on its own clock: ignored.
+        booking(T0 + 90, seq=3, region=STANDBY, created_at="1970-01-01T00:18:10+00:00"),
+    ]
+    assert replication(events, T0).lag_at_t0_s == pytest.approx(1.5)
+
+
+def test_probe_answered_after_the_cut_is_not_the_position_at_the_cut():
+    late = standby_status(T0 - 0.02, "1970-01-01T00:16:39.900+00:00")
+    events = [standby_status(T0 - 1, "1970-01-01T00:16:38.800+00:00"), late]
+    assert late.received_at > T0
+    assert replication(events, T0).last_replay_at_t0 == pytest.approx(998.8)
 
 
 def test_replication_continued_after_cut():

@@ -34,7 +34,7 @@ import time
 from pathlib import Path
 
 from bix_loadgen.analysis import measure
-from bix_loadgen.audit import compare, fetch_stored_seqs
+from bix_loadgen.audit import compare, data_loss, fetch_stored_seqs
 from bix_loadgen.events import EventLog, find_marker, read_events
 from bix_loadgen.generator import LoadGenerator, Settings
 from bix_loadgen.report import build_report, write_report
@@ -196,7 +196,10 @@ async def _report(args: argparse.Namespace) -> int:
         )
     audit = compare(events, stored, t0, region)
     phases = measure(events, t0, args.standby_region)
-    report = build_report(drill_id=args.drill_id, meta=meta, phases=phases, audit=audit)
+    loss = data_loss(events, audit, phases.replication, t0)
+    report = build_report(
+        drill_id=args.drill_id, meta=meta, phases=phases, audit=audit, loss=loss
+    )
     json_path, md_path = write_report(report, args.out_dir)
     print(json_path)
     print(md_path)

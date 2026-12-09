@@ -1,7 +1,7 @@
 import json
 
 from bix_loadgen.analysis import Phases, Replication
-from bix_loadgen.audit import Audit, LostBooking
+from bix_loadgen.audit import AT_CUT, AUDIT_ONLY, Audit, DataLoss, LostBooking
 from bix_loadgen.report import (
     SCHEMA_VERSION,
     build_report,
@@ -24,7 +24,10 @@ def phases(progressed=False, write_recovery=300.04):
         failed_bookings=1490,
         skipped_bookings=0,
         replication=Replication(
-            last_replay_at_t0=T0 - 1.2, lag_at_t0_s=1.2, progressed_after_t0=progressed
+            last_replay_at_t0=T0 - 1.2,
+            probe_age_s=0.18,
+            lag_at_t0_s=1.2,
+            progressed_after_t0=progressed,
         ),
     )
 
@@ -42,6 +45,15 @@ def audit(lost=LOST):
     )
 
 
+def loss(lost=LOST, method=AT_CUT):
+    return DataLoss(
+        method=method,
+        lost=list(lost),
+        missing_at_cut=len(lost) if method == AT_CUT else None,
+        missing_after_failover=1,
+    )
+
+
 META = {
     "git_sha": "abc1234",
     "settings": {"standby_mode": "warm", "health_check_interval_s": 30},
@@ -49,50 +61,65 @@ META = {
 
 
 def test_report_fields():
-    report = build_report(drill_id="d1", meta=META, phases=phases(), audit=audit())
+    report = build_report(
+        drill_id="d1", meta=META, phases=phases(), audit=audit(), loss=loss()
+    )
     assert report["schema_version"] == SCHEMA_VERSION
     assert report["t0"] == "2026-12-08T10:00:00.000+00:00"
     assert report["rto"]["detection_s"] == 30.12
     assert report["rto"]["total_s"] == 300.04
     assert report["rpo"] == {
         "lost_bookings": 2,
-        "bound": "exact",
+        "method": "replica_at_cut",
+        "missing_at_cut": 2,
+        "missing_after_failover": 1,
         "window_start_s": -1.5,
         "window_end_s": -0.4,
         "lost_seqs": [41, 42],
         "lost_seqs_truncated": False,
     }
     assert report["replication"]["lag_at_t0_s"] == 1.2
+    assert report["replication"]["probe_age_s"] == 0.18
     json.dumps(report)  # must serialise
 
 
-def test_rpo_bound():
-    lower = build_report(drill_id="d", meta={}, phases=phases(True), audit=audit())
-    assert lower["rpo"]["bound"] == "lower_bound"
-    unknown_phases = phases()
-    unknown_phases = Phases(
-        **{**unknown_phases.__dict__, "replication": Replication(None, None, None)}
+def test_markdown_audit_only():
+    report = build_report(
+        drill_id="d",
+        meta={},
+        phases=phases(),
+        audit=audit(),
+        loss=loss(method=AUDIT_ONLY),
     )
-    unknown = build_report(drill_id="d", meta={}, phases=unknown_phases, audit=audit())
-    assert unknown["rpo"]["bound"] == "unknown"
+    assert report["rpo"]["missing_at_cut"] is None
+    md = render_markdown(report)
+    assert "- At least this many: no replica position at the cut" in md
+    assert "Not on the replica at the cut" not in md
 
 
 def test_markdown():
     md = render_markdown(
-        build_report(drill_id="d1", meta=META, phases=phases(), audit=audit())
+        build_report(
+            drill_id="d1", meta=META, phases=phases(), audit=audit(), loss=loss()
+        )
     )
     assert md.startswith("# Drill d1")
     assert "| **Total RTO** | **300.0** |" in md
-    assert "**Lost confirmed bookings:** 2 (exact" in md
+    assert "- **Lost confirmed bookings (RPO):** 2\n" in md
+    assert "- Not on the replica at the cut: 2, from a replica probe 0.2 s" in md
+    assert "- Missing after failover: 1\n" in md
     assert "41, 42" in md
     assert "| standby_mode | warm |" in md
     assert "**Replica lag at T0:** 1.2 s" in md
+    assert "**Replica kept replaying after the cut:** no" in md
 
 
 def test_markdown_cut_duration():
     meta = {**META, "cut_duration_s": 0.4}
     md = render_markdown(
-        build_report(drill_id="d1", meta=meta, phases=phases(), audit=audit())
+        build_report(
+            drill_id="d1", meta=meta, phases=phases(), audit=audit(), loss=loss()
+        )
     )
     assert "- **Cut took:** 0.40 s, from the first subnet to T0" in md
 
@@ -103,17 +130,25 @@ def test_markdown_standby_cost():
         "standby_cost": {"standby_monthly_usd": 76.871, "source": "infracost"},
     }
     md = render_markdown(
-        build_report(drill_id="d1", meta=meta, phases=phases(), audit=audit())
+        build_report(
+            drill_id="d1", meta=meta, phases=phases(), audit=audit(), loss=loss()
+        )
     )
     assert "**Standby region cost:** USD 76.87 per month (infracost)." in md
     assert "Standby region cost" not in render_markdown(
-        build_report(drill_id="d1", meta=META, phases=phases(), audit=audit())
+        build_report(
+            drill_id="d1", meta=META, phases=phases(), audit=audit(), loss=loss()
+        )
     )
 
 
 def test_markdown_when_never_recovered():
     report = build_report(
-        drill_id="d1", meta={}, phases=phases(write_recovery=None), audit=audit(lost=())
+        drill_id="d1",
+        meta={},
+        phases=phases(write_recovery=None),
+        audit=audit(lost=()),
+        loss=loss(lost=()),
     )
     md = render_markdown(report)
     assert "| **Total RTO** | **not reached** |" in md
@@ -122,17 +157,25 @@ def test_markdown_when_never_recovered():
 
 def test_markdown_unknown_lag():
     no_probes = Phases(
-        **{**phases().__dict__, "replication": Replication(None, None, None)}
+        **{**phases().__dict__, "replication": Replication(None, None, None, None)}
     )
     md = render_markdown(
-        build_report(drill_id="d", meta={}, phases=no_probes, audit=audit())
+        build_report(
+            drill_id="d",
+            meta={},
+            phases=no_probes,
+            audit=audit(),
+            loss=loss(method=AUDIT_ONLY),
+        )
     )
     assert "**Replica lag at T0:** unknown" in md
-    assert "bound unknown" in md
+    assert "**Replica kept replaying after the cut:** unknown" in md
 
 
 def test_write_report(tmp_path):
-    report = build_report(drill_id="d1", meta=META, phases=phases(), audit=audit())
+    report = build_report(
+        drill_id="d1", meta=META, phases=phases(), audit=audit(), loss=loss()
+    )
     json_path, md_path = write_report(report, tmp_path / "reports")
     assert json_path.name == "2026-12-08-d1.json"
     assert md_path.name == "2026-12-08-d1.md"
@@ -157,7 +200,9 @@ def test_markdown_workflow_timeline():
         ]
     }
     md = render_markdown(
-        build_report(drill_id="d", meta=meta, phases=phases(), audit=audit())
+        build_report(
+            drill_id="d", meta=meta, phases=phases(), audit=audit(), loss=loss()
+        )
     )
     assert "## Failover workflow (seconds after T0)" in md
     assert "| 41.5 | TaskStateEntered | Promote replica |" in md

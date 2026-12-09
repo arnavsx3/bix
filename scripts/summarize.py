@@ -49,11 +49,16 @@ class Group:
         return f"{self.standby_mode}, {self.interval_s} s x {self.threshold}"
 
 
+# Report schema each kind of report must have. Drill reports moved to 2
+# when the RPO started using the replica's position at the cut (ADR 0022).
+SCHEMAS = {"boot_time": 1, None: 2}
+
+
 def load_reports(directory: Path) -> list[dict[str, Any]]:
     reports = []
     for path in sorted(directory.glob("*.json")):
         report = json.loads(path.read_text())
-        if report.get("schema_version") != 1:
+        if report.get("schema_version") != SCHEMAS.get(report.get("kind"), -1):
             print(f"skipping {path}: unknown schema", file=sys.stderr)
             continue
         report["_file"] = path.name
@@ -121,7 +126,9 @@ def summarise(reports: list[dict[str, Any]]) -> dict[Group, dict[str, Any]]:
             "lost": stat([float(r["rpo"]["lost_bookings"]) for r in rs]),
             "failed": stat([float(r["requests"]["failed_bookings"]) for r in rs]),
             "cost": stat([standby_cost(r) for r in rs]),
-            "lower_bound": any(r["rpo"]["bound"] != "exact" for r in rs),
+            # Some drills had no replica position at the cut, so their loss
+            # is only what the audit after failover found.
+            "audit_only": any(r["rpo"]["method"] != "replica_at_cut" for r in rs),
             "files": [r["_file"] for r in rs],
         }
     return out
@@ -187,7 +194,7 @@ def render_markdown(
         drills = f"{s['drills']}"
         if s["recovered"] != s["drills"]:
             drills += f" ({s['drills'] - s['recovered']} did not recover)"
-        lost = s["lost"].cell(0) + (" (lower bound)" if s["lower_bound"] else "")
+        lost = s["lost"].cell(0) + (" (at least)" if s["audit_only"] else "")
         lines.append(
             f"| {group.label} | {drills} | "
             + " | ".join(s["phases"][k].cell() for k, _ in PHASES)
@@ -196,7 +203,10 @@ def render_markdown(
     lines += [
         "",
         "Settings are standby mode, then the health check interval times the",
-        "failure threshold. Standby cost is the monthly list price of the",
+        "failure threshold. Lost bookings are the confirmed bookings the",
+        "replica did not have at the cut, plus any the audit after failover",
+        'found missing (ADR 0022). "At least" marks groups where a drill had',
+        "only the audit. Standby cost is the monthly list price of the",
         "standby region's resources from Infracost, without usage-based",
         "charges.",
         "",

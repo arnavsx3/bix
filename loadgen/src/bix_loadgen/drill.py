@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from bix_loadgen.analysis import measure
-from bix_loadgen.audit import compare, fetch_stored_seqs
+from bix_loadgen.audit import compare, data_loss, fetch_stored_seqs
 from bix_loadgen.events import EventLog, Kind
 from bix_loadgen.fault import cut
 from bix_loadgen.generator import LoadGenerator, Settings
@@ -181,8 +181,9 @@ async def run_drill(
         "cut_duration_s": round(result.t0 - result.started_at, 2),
         "failover_workflow": timeline,
     }
+    loss = data_loss(events.events, audit, phases.replication, t0)
     report = build_report(
-        drill_id=config.drill_id, meta=meta, phases=phases, audit=audit
+        drill_id=config.drill_id, meta=meta, phases=phases, audit=audit, loss=loss
     )
     return write_report(report, out_dir)
 

@@ -91,8 +91,8 @@ if None not in (rto["traffic_shift_s"], rto["write_recovery_s"]) and not (
     rto["traffic_shift_s"] <= rto["write_recovery_s"]
 ):
     problems.append("traffic shift after write recovery")
-if r["rpo"]["bound"] == "unknown":
-    problems.append("no standby status probes, so no replication check")
+if r["rpo"]["method"] != "replica_at_cut":
+    problems.append("no replica position at the cut, so the RPO is the audit only")
 if problems:
     sys.exit("FAIL: " + "; ".join(problems))
 print("PASS")

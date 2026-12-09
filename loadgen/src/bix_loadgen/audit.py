@@ -1,8 +1,15 @@
-"""Compares every confirmed booking with what the promoted database stored.
+"""Finds the confirmed bookings a failover loses.
 
 A booking is confirmed when the load generator received 200 or 201 for it.
-A confirmed booking missing from the database after failover is lost, and the
-lost bookings are the measured RPO.
+Two checks find lost bookings (ADR 0022):
+
+- At the cut: confirmed bookings the primary stored after the replica's last
+  replay time at T0. A real region loss stops replication there, so these
+  are what a real outage would lose.
+- After failover: confirmed bookings missing from the promoted database.
+  The drill's cut may not stop replication, so this can find fewer.
+
+The RPO is every booking either check finds.
 
 The audit reads through the app (GET /bookings/{client_id}), so it never
 needs database credentials. It should run against the standby's own name, so
@@ -16,6 +23,7 @@ from dataclasses import dataclass
 
 import httpx
 
+from bix_loadgen.analysis import Replication, epoch
 from bix_loadgen.events import Event, Kind
 from bix_loadgen.generator import REGION_HEADER
 
@@ -143,4 +151,76 @@ def compare(
         stored=len(stored),
         lost=lost,
         unconfirmed_stored=unconfirmed_stored,
+    )
+
+
+# How the lost bookings were found.
+AT_CUT = "replica_at_cut"  # both checks
+AUDIT_ONLY = "audit_only"  # no replica position at the cut; a lower bound
+
+
+@dataclass(frozen=True)
+class DataLoss:
+    method: str
+    # Every confirmed booking either check finds: the RPO.
+    lost: list[LostBooking]
+    # Confirmed bookings the replica did not have at the cut. None with
+    # AUDIT_ONLY.
+    missing_at_cut: int | None
+    # Confirmed bookings missing from the promoted database.
+    missing_after_failover: int
+
+    @property
+    def lost_count(self) -> int:
+        return len(self.lost)
+
+    @property
+    def lost_window_s(self) -> tuple[float, float] | None:
+        """Earliest and latest confirmation time of the lost bookings."""
+        if not self.lost:
+            return None
+        times = [b.confirmed_s for b in self.lost]
+        return min(times), max(times)
+
+
+def data_loss(
+    events: Iterable[Event], audit: Audit, repl: Replication, t0: float
+) -> DataLoss:
+    """Combines the check at the cut with the audit after failover.
+
+    A booking is on the replica at the cut when the primary stored it no
+    later than the replica's last replay time. `created_at` is when the
+    booking's transaction started, a few milliseconds before it committed,
+    so a booking whose commit straddles the replay time counts as replicated.
+    """
+    confirmed: dict[int, Event] = {}
+    for e in events:
+        if (
+            e.kind is Kind.BOOKING
+            and e.seq is not None
+            and e.confirmed
+            and e.received_at is not None
+            and e.sent_at < t0
+        ):
+            confirmed.setdefault(e.seq, e)
+
+    lost = {b.seq: b for b in audit.lost}
+    baseline = repl.last_replay_at_t0
+    timed = [e for e in confirmed.values() if e.created_at]
+    if baseline is None or not timed or len(timed) < len(confirmed):
+        return DataLoss(
+            method=AUDIT_ONLY,
+            lost=sorted(lost.values(), key=lambda b: b.seq),
+            missing_at_cut=None,
+            missing_after_failover=audit.lost_count,
+        )
+
+    at_cut = [e for e in timed if epoch(e.created_at) > baseline]
+    for e in at_cut:
+        lost.setdefault(e.seq, LostBooking(seq=e.seq, confirmed_s=e.received_at - t0))
+    return DataLoss(
+        method=AT_CUT,
+        lost=sorted(lost.values(), key=lambda b: b.seq),
+        missing_at_cut=len(at_cut),
+        missing_after_failover=audit.lost_count,
     )

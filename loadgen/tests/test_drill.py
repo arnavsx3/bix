@@ -84,6 +84,11 @@ async def test_full_drill(tmp_path, monkeypatch):
     assert report["meta"]["git_sha"] == "abc1234"
     assert report["rpo"]["lost_bookings"] == 2
     assert report["rpo"]["lost_seqs"] == [3, 4]
+    # The fake stores every booking at its replay time, so the replica had
+    # them all at the cut; the two lost ones are found by the audit.
+    assert report["rpo"]["method"] == "replica_at_cut"
+    assert report["rpo"]["missing_at_cut"] == 0
+    assert report["rpo"]["missing_after_failover"] == 2
     rto = report["rto"]
     assert 0 < rto["traffic_shift_s"] <= rto["write_recovery_s"]
     assert rto["write_recovery_s"] == pytest.approx(0.5, abs=0.3)

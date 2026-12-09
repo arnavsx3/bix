@@ -1,14 +1,21 @@
 import httpx
 import pytest
 
-from bix_loadgen.audit import compare, fetch_stored_seqs
+from bix_loadgen.analysis import Replication
+from bix_loadgen.audit import (
+    AT_CUT,
+    AUDIT_ONLY,
+    compare,
+    data_loss,
+    fetch_stored_seqs,
+)
 from bix_loadgen.events import Event, Kind, Target
 from tests.fakes import STANDBY, FakeApp
 
 T0 = 1_000.0
 
 
-def booking(seq, received, confirmed=True):
+def booking(seq, received, confirmed=True, created_at=None):
     return Event(
         kind=Kind.BOOKING,
         sent_at=received - 0.05,
@@ -17,7 +24,74 @@ def booking(seq, received, confirmed=True):
         status=201 if confirmed else None,
         seq=seq,
         confirmed=confirmed,
+        created_at=created_at,
     )
+
+
+def stored_at(seconds_after_epoch: float) -> str:
+    """An app timestamp, `seconds_after_epoch` after 1970-01-01."""
+    from datetime import UTC, datetime
+
+    return datetime.fromtimestamp(seconds_after_epoch, UTC).isoformat()
+
+
+def repl(replay_at: float | None) -> Replication:
+    return Replication(
+        last_replay_at_t0=replay_at,
+        probe_age_s=0.2,
+        lag_at_t0_s=None,
+        progressed_after_t0=True,
+    )
+
+
+def timed_events():
+    """Bookings stored by the primary 3, 2, 1 and 0.5 s before T0."""
+    return [
+        booking(1, T0 - 3, created_at=stored_at(T0 - 3.01)),
+        booking(2, T0 - 2, created_at=stored_at(T0 - 2.01)),
+        booking(3, T0 - 1, created_at=stored_at(T0 - 1.01)),
+        booking(4, T0 - 0.5, created_at=stored_at(T0 - 0.51)),
+        booking(5, T0 + 1, confirmed=False),
+    ]
+
+
+def test_data_loss_counts_what_the_replica_lacked_at_the_cut():
+    events = timed_events()
+    # The replica caught up after the cut, so the audit finds nothing.
+    audit = compare(events, {1, 2, 3, 4}, T0, STANDBY)
+    loss = data_loss(events, audit, repl(T0 - 2.0), T0)
+    assert loss.method == AT_CUT
+    assert [b.seq for b in loss.lost] == [3, 4]
+    assert loss.missing_at_cut == 2
+    assert loss.missing_after_failover == 0
+    assert loss.lost_window_s == pytest.approx((-1.0, -0.5))
+
+
+def test_data_loss_includes_what_the_audit_finds():
+    events = timed_events()
+    # 2 was on the replica at the cut by its timestamp, but is missing.
+    audit = compare(events, {1, 3}, T0, STANDBY)
+    loss = data_loss(events, audit, repl(T0 - 1.5), T0)
+    assert [b.seq for b in loss.lost] == [2, 3, 4]
+    assert loss.missing_at_cut == 2
+    assert loss.missing_after_failover == 2
+
+
+def test_data_loss_without_replica_position_is_the_audit_only():
+    events = timed_events()
+    audit = compare(events, {1, 2, 3}, T0, STANDBY)
+    loss = data_loss(events, audit, repl(None), T0)
+    assert loss.method == AUDIT_ONLY
+    assert [b.seq for b in loss.lost] == [4]
+    assert loss.missing_at_cut is None
+
+
+def test_data_loss_without_database_times_is_the_audit_only():
+    events = [booking(1, T0 - 2), booking(2, T0 - 1)]
+    audit = compare(events, {1}, T0, STANDBY)
+    loss = data_loss(events, audit, repl(T0 - 5), T0)
+    assert loss.method == AUDIT_ONLY
+    assert [b.seq for b in loss.lost] == [2]
 
 
 def test_compare_finds_lost_bookings():

@@ -20,7 +20,7 @@ def report(
     threshold=3,
     total=300.0,
     lost=2,
-    bound="exact",
+    method="replica_at_cut",
     cost=None,
 ):
     meta = {
@@ -33,7 +33,7 @@ def report(
     if cost is not None:
         meta["standby_cost"] = {"standby_monthly_usd": cost}
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "drill_id": drill_id,
         "meta": meta,
         "rto": {
@@ -43,7 +43,7 @@ def report(
             "write_recovery_s": total,
             "total_s": total,
         },
-        "rpo": {"lost_bookings": lost, "bound": bound},
+        "rpo": {"lost_bookings": lost, "method": method},
         "requests": {"failed_bookings": 1000},
     }
 
@@ -56,7 +56,7 @@ def reports_dir(tmp_path):
         report("a1", total=300, cost=80.5),
         report("a2", total=320, cost=80.5),
         report("a3", total=None),
-        report("b1", mode="pilot", total=500, lost=5, bound="lower_bound"),
+        report("b1", mode="pilot", total=500, lost=5, method="audit_only"),
     ]:
         (d / f"2026-12-10-{r['drill_id']}.json").write_text(json.dumps(r))
     (d / "2026-12-10-a1.md").write_text("ignored")
@@ -71,7 +71,8 @@ def test_groups_and_medians(reports_dir):
     assert warm["recovered"] == 2
     total = warm["phases"]["write_recovery_s"]
     assert (total.median, total.low, total.high, total.n) == (310, 300, 320, 2)
-    assert groups["pilot, 30 s x 3"]["lower_bound"] is True
+    assert groups["pilot, 30 s x 3"]["audit_only"] is True
+    assert warm["audit_only"] is False
 
 
 def test_markdown(reports_dir):
@@ -80,7 +81,7 @@ def test_markdown(reports_dir):
     )
     assert "| warm, 30 s x 3 | 3 (1 did not recover) |" in md
     assert "310.0 (300.0-320.0)" in md
-    assert "5 (5-5) (lower bound) | 1000 (1000-1000) | n/a |" in md
+    assert "5 (5-5) (at least) | 1000 (1000-1000) | n/a |" in md
     assert "| 80.50 (80.50-80.50) |" in md
     assert "[2026-12-10-a1.json](../../reports/drills/2026-12-10-a1.json)" in md
 
@@ -130,4 +131,6 @@ def test_output_is_reproducible(reports_dir, tmp_path):
 
 def test_skips_unknown_schema(tmp_path):
     (tmp_path / "x.json").write_text(json.dumps({"schema_version": 99}))
+    # A drill report from before ADR 0022.
+    (tmp_path / "y.json").write_text(json.dumps({"schema_version": 1}))
     assert summarize.load_reports(tmp_path) == []

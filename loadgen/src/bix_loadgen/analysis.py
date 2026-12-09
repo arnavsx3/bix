@@ -25,14 +25,23 @@ from bix_loadgen.events import Event, Kind, Target
 class Replication:
     """What the standby's status probes say about replication at the cut."""
 
-    # Last replayed transaction, as of the last standby probe before T0.
+    # Commit time, on the primary database's clock, of the last transaction
+    # the replica had replayed, from the last standby probe answered before
+    # T0. A real region loss would leave the replica with exactly this much,
+    # so bookings stored after it are what a real outage would lose
+    # (ADR 0022).
     last_replay_at_t0: float | None
-    # Approximate lag at T0. Meaningful only while bookings were being written,
-    # because the replay time only moves when the primary commits.
+    # Seconds between that probe's answer and T0. The replica may have
+    # replayed more in this gap, so it limits the RPO's precision.
+    probe_age_s: float | None
+    # Newest booking the primary stored before the cut, minus the replay
+    # time above. Both are on the database's clock. None without bookings
+    # that carry the database time.
     lag_at_t0_s: float | None
     # True if the replica replayed newer transactions after T0, before it was
     # promoted. Then the cut did not stop replication straight away, and the
-    # audited RPO is a lower bound (docs/milestones/04-game-day.md).
+    # audit after failover finds fewer lost bookings than a real outage
+    # would lose.
     progressed_after_t0: bool | None
 
 
@@ -100,28 +109,48 @@ def measure(events: Iterable[Event], t0: float, standby_region: str) -> Phases:
 
 
 def replication(events: Iterable[Event], t0: float) -> Replication:
+    events = list(events)
     standby = [
         e
         for e in events
         if e.kind is Kind.STATUS and e.target is Target.STANDBY and e.ok
     ]
-    before = [e for e in standby if e.sent_at < t0 and e.last_replay_at]
+    # Answered before T0, so the replica's answer describes the time before
+    # the cut. Probes run concurrently, so take the newest answer.
+    before = [
+        e
+        for e in standby
+        if e.received_at is not None
+        and e.received_at <= t0
+        and e.last_replay_at
+        and e.db_writable is not True
+    ]
     if not before:
-        return Replication(None, None, None)
-    baseline = _epoch(before[-1].last_replay_at)
+        return Replication(None, None, None, None)
+    last = max(before, key=lambda e: e.received_at)
+    baseline = epoch(last.last_replay_at)
+    # Sent before T0, so stored by the primary, on the primary's clock.
+    stored_before_cut = [
+        epoch(e.created_at)
+        for e in events
+        if e.kind is Kind.BOOKING and e.sent_at < t0 and e.confirmed and e.created_at
+    ]
+    lag = max(0.0, max(stored_before_cut) - baseline) if stored_before_cut else None
     # Only probes taken while the standby was still a replica.
     later = [
-        _epoch(e.last_replay_at)
+        epoch(e.last_replay_at)
         for e in standby
         if e.sent_at >= t0 and e.last_replay_at and e.db_writable is False
     ]
     progressed = any(t > baseline for t in later) if later else None
     return Replication(
         last_replay_at_t0=baseline,
-        lag_at_t0_s=max(0.0, t0 - baseline),
+        probe_age_s=t0 - last.received_at,
+        lag_at_t0_s=lag,
         progressed_after_t0=progressed,
     )
 
 
-def _epoch(iso: str) -> float:
+def epoch(iso: str) -> float:
+    """Unix time of an ISO 8601 timestamp from the app."""
     return datetime.fromisoformat(iso).timestamp()

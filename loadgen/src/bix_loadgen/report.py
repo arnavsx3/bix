@@ -1,8 +1,8 @@
 """Drill reports: JSON with a fixed schema, rendered to Markdown.
 
 Reports are the only source of published numbers (docs/PLAN.md), so the JSON
-keeps everything needed to check them: the settings, every phase, the RPO
-and the replication check that decides whether the RPO is exact.
+keeps everything needed to check them: the settings, every phase, the RPO,
+how it was found, and the replica's position at the cut (ADR 0022).
 """
 
 import json
@@ -12,23 +12,22 @@ from pathlib import Path
 from typing import Any
 
 from bix_loadgen.analysis import Phases
-from bix_loadgen.audit import Audit
+from bix_loadgen.audit import AT_CUT, Audit, DataLoss
 
-SCHEMA_VERSION = 1
+# 2: the RPO combines the replica's position at the cut with the audit.
+SCHEMA_VERSION = 2
 MAX_LISTED_LOST = 200
 
 
-def rpo_bound(phases: Phases) -> str:
-    progressed = phases.replication.progressed_after_t0
-    if progressed is None:
-        return "unknown"
-    return "lower_bound" if progressed else "exact"
-
-
 def build_report(
-    *, drill_id: str, meta: dict[str, Any], phases: Phases, audit: Audit
+    *,
+    drill_id: str,
+    meta: dict[str, Any],
+    phases: Phases,
+    audit: Audit,
+    loss: DataLoss,
 ) -> dict[str, Any]:
-    window = audit.lost_window_s
+    window = loss.lost_window_s
     return {
         "schema_version": SCHEMA_VERSION,
         "drill_id": drill_id,
@@ -43,12 +42,14 @@ def build_report(
             "total_s": _round(phases.total_rto_s),
         },
         "rpo": {
-            "lost_bookings": audit.lost_count,
-            "bound": rpo_bound(phases),
+            "lost_bookings": loss.lost_count,
+            "method": loss.method,
+            "missing_at_cut": loss.missing_at_cut,
+            "missing_after_failover": loss.missing_after_failover,
             "window_start_s": _round(window[0]) if window else None,
             "window_end_s": _round(window[1]) if window else None,
-            "lost_seqs": [b.seq for b in audit.lost[:MAX_LISTED_LOST]],
-            "lost_seqs_truncated": audit.lost_count > MAX_LISTED_LOST,
+            "lost_seqs": [b.seq for b in loss.lost[:MAX_LISTED_LOST]],
+            "lost_seqs_truncated": loss.lost_count > MAX_LISTED_LOST,
         },
         "requests": {
             "bookings_after_t0": phases.bookings_after_t0,
@@ -111,9 +112,20 @@ def render_markdown(report: dict[str, Any]) -> str:
         "",
         "## Data loss",
         "",
-        f"- **Lost confirmed bookings:** {rpo['lost_bookings']} "
-        f"({_bound_text(rpo['bound'])})",
+        f"- **Lost confirmed bookings (RPO):** {rpo['lost_bookings']}",
     ]
+    repl = report["replication"]
+    if rpo["method"] == AT_CUT:
+        lines += [
+            f"- Not on the replica at the cut: {rpo['missing_at_cut']}, from a "
+            f"replica probe {_seconds(repl['probe_age_s'])} before T0",
+            f"- Missing after failover: {rpo['missing_after_failover']}",
+        ]
+    else:
+        lines.append(
+            "- At least this many: no replica position at the cut, so this is "
+            "only the audit after failover"
+        )
     if rpo["window_start_s"] is not None:
         lines.append(
             f"- **Confirmed between:** {_fmt(rpo['window_start_s'])} s and "
@@ -123,9 +135,10 @@ def render_markdown(report: dict[str, Any]) -> str:
         listed = ", ".join(str(s) for s in rpo["lost_seqs"])
         more = " (list truncated)" if rpo["lost_seqs_truncated"] else ""
         lines.append(f"- **Lost sequence numbers:** {listed}{more}")
-    repl = report["replication"]
     lines += [
         f"- **Replica lag at T0:** {_seconds(repl['lag_at_t0_s'])}",
+        f"- **Replica kept replaying after the cut:** "
+        f"{_yes_no(repl['progressed_after_t0'])}",
         "",
         "## Requests",
         "",
@@ -175,9 +188,5 @@ def _seconds(value: float | None) -> str:
     return "unknown" if value is None else f"{value:.1f} s"
 
 
-def _bound_text(bound: str) -> str:
-    return {
-        "exact": "exact: replication stopped at the cut",
-        "lower_bound": "lower bound: the replica kept replaying after the cut",
-        "unknown": "bound unknown: no standby status probes",
-    }[bound]
+def _yes_no(value: bool | None) -> str:
+    return "unknown" if value is None else ("yes" if value else "no")
