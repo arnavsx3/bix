@@ -12,7 +12,9 @@ Route 53 health check metrics exist only in `us-east-1`.
 ## Decision
 
 - One SNS topic, `bix-alarms`, in `us-west-1`, with an optional email
-  subscription. Every alarm that notifies uses it.
+  subscription. Every alarm that notifies uses it. The topic is created by
+  the bootstrap stack, so the subscription is confirmed once
+  ([ADR 0023](0023-alarm-topic-in-bootstrap.md)).
 - Alarms in `us-west-1`: primary down (from the standby probe), probe
   missing, failover workflow failed, replica lag, and standby app 5xx.
 - The primary app 5xx alarm has to be in `us-east-1`. It has no notification

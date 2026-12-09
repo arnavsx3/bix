@@ -29,19 +29,8 @@ locals {
 
 # ---------------------------------------------------------------- notifications
 
-resource "aws_sns_topic" "alarms" {
-  provider = aws.standby
-  name     = "bix-alarms"
-}
-
-# AWS emails a confirmation link; nothing is delivered until it is clicked.
-resource "aws_sns_topic_subscription" "email" {
-  provider  = aws.standby
-  count     = var.alarm_email == "" ? 0 : 1
-  topic_arn = aws_sns_topic.alarms.arn
-  protocol  = "email"
-  endpoint  = var.alarm_email
-}
+# The topic and its email subscription are in the bootstrap stack, so the
+# subscription is confirmed once, not after every build (ADR 0023).
 
 # ---------------------------------------------------------------- ALB 5xx
 
@@ -60,7 +49,7 @@ resource "aws_cloudwatch_metric_alarm" "standby_5xx" {
   threshold           = 10
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
-  alarm_actions       = [aws_sns_topic.alarms.arn]
+  alarm_actions       = [var.alarm_topic_arn]
 }
 
 # Lives in the primary region, because alarms watch metrics in their own

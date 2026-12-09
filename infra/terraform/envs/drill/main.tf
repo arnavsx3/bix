@@ -173,10 +173,17 @@ module "database_standby" {
   replicate_source_db   = module.database_primary.instance_arn
   # Stored in the standby's SSM only; the replica inherits the real one.
   password      = random_password.db.result
-  alarm_actions = [module.monitoring[0].alarm_topic_arn]
+  alarm_actions = [data.aws_sns_topic.alarms[0].arn]
 }
 
 # ---------------------------------------------------------------- automated failover
+
+# Created by the bootstrap stack, with the email subscription (ADR 0023).
+data "aws_sns_topic" "alarms" {
+  provider = aws.standby
+  count    = var.enable_standby ? 1 : 0
+  name     = "bix-alarms"
+}
 
 locals {
   probe_url = local.dns ? "${module.dns[0].primary_url}/readyz" : "http://${module.compute_primary.alb_dns_name}/readyz"
@@ -196,7 +203,7 @@ module "failover" {
   asg_arn                  = module.compute_standby[0].asg_arn
   failover_app_count       = var.standby_failover_app_count
   permissions_boundary_arn = data.aws_iam_policy.boundary.arn
-  alarm_actions            = [module.monitoring[0].alarm_topic_arn]
+  alarm_actions            = [data.aws_sns_topic.alarms[0].arn]
   auto_failover            = var.auto_failover
 }
 
@@ -205,7 +212,7 @@ module "monitoring" {
   providers = { aws.primary = aws.primary, aws.standby = aws.standby }
   count     = var.enable_standby ? 1 : 0
 
-  alarm_email            = var.alarm_email
+  alarm_topic_arn        = data.aws_sns_topic.alarms[0].arn
   primary_alb_arn_suffix = module.compute_primary.alb_arn_suffix
   standby_alb_arn_suffix = module.compute_standby[0].alb_arn_suffix
   replica_identifier     = module.database_standby[0].identifier

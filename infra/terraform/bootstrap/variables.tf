@@ -30,6 +30,12 @@ variable "budget_alert_emails" {
   default     = ["arnavsx3dev@gmail.com"]
 }
 
+variable "alarm_emails" {
+  description = "Addresses subscribed to the drill alarms. Each gets a confirmation email once."
+  type        = list(string)
+  default     = ["arnavsx3dev@gmail.com"]
+}
+
 variable "regions" {
   description = "The only regions the CI roles may use."
   type        = list(string)

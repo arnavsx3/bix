@@ -29,7 +29,7 @@ milestone plan lists what counts as done for every step.
 |---|---|
 | Milestone 1, step 5 | Budget alerts go to `arnavsx3dev@gmail.com` |
 | Milestone 2, step 1 | Choose the domain and subdomain, then add the NS records at the domain's DNS provider |
-| Milestone 3, step 4 | Confirm the SNS subscription email for alarms |
+| Milestone 3, step 4 | Confirm the SNS subscription email for alarms, once (ADR 0023) |
 | Milestone 4, step 7 | Merge the report PRs the game day opens |
 | Milestone 5, step 1 | Create a free Infracost API key and add it as a GitHub secret |
 | Any time | Decide whether to upgrade to the Paid plan; that would allow AWS FIS (ADR 0002) |

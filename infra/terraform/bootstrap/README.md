@@ -1,8 +1,12 @@
 # Bootstrap stack
 
 Long-lived resources: the Terraform state bucket (`us-west-1`), the GitHub
-Actions roles, the IAM permissions boundary and the USD 45 budget. See ADRs
-0004 and 0008.
+Actions roles, the IAM permissions boundary, the USD 45 budget, and the
+`bix-alarms` SNS topic that drill alarms notify. See ADRs 0004, 0008 and
+0023.
+
+AWS emails each address in `alarm_emails` a confirmation link after the
+first apply. Click it once; alarms from every drill then arrive.
 
 Everything is tagged `project=bix`, `stack=bootstrap`. The stack costs
 nothing while idle, apart from a few cents of S3 storage.

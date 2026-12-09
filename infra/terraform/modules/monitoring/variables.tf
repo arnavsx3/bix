@@ -1,7 +1,6 @@
-variable "alarm_email" {
-  description = "Address subscribed to alarm notifications. Empty means no subscription."
+variable "alarm_topic_arn" {
+  description = "SNS topic in the standby region that the alarms notify, from the bootstrap stack."
   type        = string
-  default     = ""
 }
 
 variable "primary_alb_arn_suffix" {

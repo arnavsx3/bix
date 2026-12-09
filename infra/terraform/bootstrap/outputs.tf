@@ -32,3 +32,8 @@ output "parent_name_servers" {
   description = "Set these as the parent domain's nameservers at its registrar."
   value       = one(aws_route53_zone.parent[*].name_servers)
 }
+
+output "alarm_topic_arn" {
+  description = "SNS topic in us-west-1 that the drill alarms notify. The drill environment finds it by name."
+  value       = aws_sns_topic.alarms.arn
+}
