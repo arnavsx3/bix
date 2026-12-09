@@ -104,8 +104,10 @@ answer to each.
    with NS records at the domain's current DNS provider. The hosted zone
    (USD 0.50 per month) lives in the bootstrap stack so the delegation
    survives each drill's destroy. Each region needs its own ACM certificate,
-   validated through DNS. **Waiting on the project owner** to name the
-   domain. See [milestone 2](milestones/02-standby-region.md).
+   validated through DNS. **Decided:** `bix.synapes-dev.online`, a
+   subdomain of the owner's domain, whose DNS is at Hostinger. The hosted
+   zone exists; the four NS records are added at Hostinger. See
+   [milestone 2](milestones/02-standby-region.md).
 
 ## Out of scope (stretch goals)
 

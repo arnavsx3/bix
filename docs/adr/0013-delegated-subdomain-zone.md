@@ -12,8 +12,9 @@ register domains. The project owner has a domain at another DNS provider.
 ## Decision
 
 - The bootstrap stack creates a public hosted zone for one subdomain of the
-  existing domain, set with the `subdomain` variable, for example
-  `bix.example.com`.
+  existing domain, set with the `subdomain` variable:
+  `bix.synapes-dev.online`. The parent domain's DNS is hosted at Hostinger,
+  where the NS records for `bix` are added.
 - The owner adds the zone's four name servers as NS records for that
   subdomain at the parent domain's DNS provider. Nothing else at the parent
   domain changes.

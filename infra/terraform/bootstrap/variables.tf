@@ -43,9 +43,9 @@ variable "allow_state_bucket_destroy" {
 }
 
 variable "subdomain" {
-  description = "Subdomain delegated to Route 53 for the drills, for example bix.example.com. Empty means no hosted zone yet."
+  description = "Subdomain delegated to Route 53 for the drills. Empty means no hosted zone. The parent domain's DNS is at Hostinger."
   type        = string
-  default     = ""
+  default     = "bix.synapes-dev.online"
 
   validation {
     condition     = var.subdomain == "" || can(regex("^([a-z0-9-]+\\.)+[a-z]{2,}$", var.subdomain))
