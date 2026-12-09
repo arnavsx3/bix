@@ -106,6 +106,7 @@ module "compute_primary" {
   permissions_boundary_arn = data.aws_iam_policy.boundary.arn
   parameter_path_arn       = module.database_primary.parameter_path_arn
   parameter_arns           = module.database_primary.parameter_arns
+  enable_tls               = local.dns
   certificate_arn          = local.dns ? module.dns[0].primary_certificate_arn : null
 }
 
@@ -153,6 +154,7 @@ module "compute_standby" {
   permissions_boundary_arn = data.aws_iam_policy.boundary.arn
   parameter_path_arn       = module.database_standby[0].parameter_path_arn
   parameter_arns           = module.database_standby[0].parameter_arns
+  enable_tls               = local.dns
   certificate_arn          = local.dns ? module.dns[0].standby_certificate_arn : null
   boot_mode                = var.standby_boot_mode
   configure_git_ref        = local.boot_git_ref

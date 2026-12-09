@@ -1,8 +1,9 @@
 # One region's app tier: an internet-facing ALB and an Auto Scaling group of
 # app servers on the golden AMI, with a least-privilege instance role.
 #
-# With certificate_arn set, the ALB serves HTTPS and redirects HTTP to it.
-# Without it, the ALB serves plain HTTP (milestone 1, before the domain).
+# With enable_tls, the ALB serves HTTPS with certificate_arn and redirects
+# HTTP to it. Without it, the ALB serves plain HTTP (milestone 1, before the
+# domain).
 
 terraform {
   required_version = ">= 1.11"
@@ -24,7 +25,7 @@ data "aws_default_tags" "current" {}
 locals {
   region    = data.aws_region.current.region
   tags      = data.aws_default_tags.current.tags
-  tls       = var.certificate_arn != null
+  tls       = var.enable_tls
   configure = var.boot_mode == "configure"
 }
 

@@ -71,8 +71,14 @@ variable "log_group_name" {
   default     = "/bix/drill/app"
 }
 
+variable "enable_tls" {
+  description = "Serve HTTPS with certificate_arn and redirect HTTP to it. A separate flag because the certificate ARN is unknown at plan time, and count needs a known value."
+  type        = bool
+  default     = false
+}
+
 variable "certificate_arn" {
-  description = "Validated ACM certificate for HTTPS. Null serves plain HTTP."
+  description = "Validated ACM certificate for HTTPS. Required when enable_tls is true."
   type        = string
   default     = null
 }
