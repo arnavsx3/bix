@@ -4,8 +4,9 @@ Use this when the primary region (`us-east-1`) is down and the automated
 failover did not finish, or when `auto_failover=false` for a manual test.
 Every step uses only `us-west-1` APIs.
 
-Status: draft. The commands are written against the Terraform in
-`infra/terraform/envs/drill` and are checked in the milestone 2 and 3 tests.
+Status: the manual path (steps 0 to 5) was run end to end in the
+milestone 2 test on 2026-12-09. The automated path is checked in the
+milestone 3 test.
 
 ## 0. Get the names
 
@@ -22,6 +23,15 @@ SM=$(terraform output -raw failover_state_machine_arn)
 
 If the state cannot be read, the names are fixed: database `bix-standby`,
 Auto Scaling group `bix-standby-app`, state machine `bix-failover`.
+
+If your own resolver says a name does not exist, it may still hold a
+negative answer from before the subdomain was delegated. Ask a public
+resolver and pin the address instead:
+
+```bash
+ip=$(dig +short app.bix.example.com @1.1.1.1 | head -1)
+curl --resolve app.bix.example.com:443:$ip https://app.bix.example.com/readyz
+```
 
 ## 1. Confirm the primary is down
 
@@ -80,6 +90,12 @@ until aws rds describe-db-instances --region us-west-1 \
   sleep 15
 done
 ```
+
+Writes can work before this loop ends. In the milestone 2 test, RDS
+reported the promotion about 70 seconds after the call and a booking
+succeeded about 2 minutes after it, while the instance went on through
+`modifying` and `backing-up` for another 2 minutes. Run step 5 while you
+wait.
 
 ## 5. Check the standby serves writes
 
