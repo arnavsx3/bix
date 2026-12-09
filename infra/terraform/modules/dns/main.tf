@@ -57,27 +57,27 @@ resource "aws_acm_certificate" "standby" {
 }
 
 locals {
-  # Keyed by domain name, which is known at plan time. ACM gives the same
-  # validation record for the same name in the same account, so the shared
-  # app.<subdomain> entry is kept once.
-  validations = {
-    for name, options in {
-      for o in concat(
-        tolist(aws_acm_certificate.primary.domain_validation_options),
-        tolist(aws_acm_certificate.standby.domain_validation_options),
-      ) : o.domain_name => o...
-    } : name => options[0]
+  # for_each keys must be known at plan time, and the validation options of
+  # a new certificate are not, so the records are keyed by the names in the
+  # configuration. ACM gives the same validation record for the same name in
+  # the same account, so the shared app.<subdomain> entry is kept once.
+  validation_names = toset([local.primary_name, local.standby_name, local.app_name])
+  validation_options = {
+    for o in concat(
+      tolist(aws_acm_certificate.primary.domain_validation_options),
+      tolist(aws_acm_certificate.standby.domain_validation_options),
+    ) : o.domain_name => o...
   }
 }
 
 resource "aws_route53_record" "validation" {
   provider = aws.primary
-  for_each = local.validations
+  for_each = local.validation_names
 
   zone_id         = var.zone_id
-  name            = each.value.resource_record_name
-  type            = each.value.resource_record_type
-  records         = [each.value.resource_record_value]
+  name            = local.validation_options[each.key][0].resource_record_name
+  type            = local.validation_options[each.key][0].resource_record_type
+  records         = [local.validation_options[each.key][0].resource_record_value]
   ttl             = 60
   allow_overwrite = true
 }
