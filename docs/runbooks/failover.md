@@ -4,9 +4,10 @@ Use this when the primary region (`us-east-1`) is down and the automated
 failover did not finish, or when `auto_failover=false` for a manual test.
 Every step uses only `us-west-1` APIs.
 
-Status: the manual path (steps 0 to 5) was run end to end in the
-milestone 2 test on 2026-12-09. The automated path is checked in the
-milestone 3 test.
+Status: both paths were run on 2026-12-09: the manual path (steps 0 to
+5) in the milestone 2 test, and the automated path in the milestone 3
+test, with no manual step. These were tests, so their times are not
+published results.
 
 ## 0. Get the names
 
@@ -52,7 +53,10 @@ aws stepfunctions list-executions --region us-west-1 --state-machine-arn "$SM" \
   --query 'executions[].{name:name,status:status,start:startDate}' --output table
 ```
 
-- `RUNNING`: wait; promotion takes several minutes.
+- `RUNNING`: wait; promotion takes several minutes. Writes can work long
+  before the execution ends: in the milestone 3 test, bookings succeeded
+  about 20 seconds after the workflow started, and the workflow ran for
+  another 4 minutes while the instance finished its backup.
 - `SUCCEEDED`: skip to step 5.
 - `FAILED`, `TIMED_OUT` or none: continue.
 
@@ -90,6 +94,10 @@ until aws rds describe-db-instances --region us-west-1 \
   sleep 15
 done
 ```
+
+About a minute after promotion, RDS restarts the instance once. Writes
+fail for about 30 seconds and then come back by themselves; do not
+promote or restart anything because of it.
 
 Writes can work before this loop ends. In the milestone 2 test, RDS
 reported the promotion about 70 seconds after the call and a booking
