@@ -186,6 +186,63 @@ def test_workflow_timeline():
     assert workflow_timeline(None, "arn:sm", t0) == []
 
 
+def test_workflow_timeline_waits_for_running_execution():
+    t0 = 1_000.0
+    start = datetime.fromtimestamp(t0 + 40, UTC)
+    statuses = iter(["RUNNING", "RUNNING", "SUCCEEDED"])
+    sleeps = []
+
+    class FakeSfn:
+        def list_executions(self, stateMachineArn, maxResults):
+            status = next(statuses)
+            return {
+                "executions": [
+                    {
+                        "executionArn": "ex1",
+                        "name": "ex1",
+                        "startDate": start,
+                        "status": status,
+                    }
+                ]
+            }
+
+        def get_execution_history(self, executionArn, maxResults):
+            return {"events": [{"type": "ExecutionSucceeded", "timestamp": start}]}
+
+    timeline = workflow_timeline(
+        FakeSfn(), "arn:sm", t0, poll_s=5, sleep=sleeps.append, clock=lambda: 0.0
+    )
+    assert sleeps == [5, 5]
+    assert [e["event"] for e in timeline] == ["ExecutionSucceeded"]
+
+
+def test_workflow_timeline_gives_up_waiting():
+    t0 = 1_000.0
+    start = datetime.fromtimestamp(t0 + 40, UTC)
+    now = iter([0.0, 0.0, 700.0])
+
+    class FakeSfn:
+        def list_executions(self, stateMachineArn, maxResults):
+            return {
+                "executions": [
+                    {
+                        "executionArn": "ex1",
+                        "name": "ex1",
+                        "startDate": start,
+                        "status": "RUNNING",
+                    }
+                ]
+            }
+
+        def get_execution_history(self, executionArn, maxResults):
+            return {"events": [{"type": "ExecutionStarted", "timestamp": start}]}
+
+    timeline = workflow_timeline(
+        FakeSfn(), "arn:sm", t0, sleep=lambda s: None, clock=lambda: next(now)
+    )
+    assert [e["event"] for e in timeline] == ["ExecutionStarted"]
+
+
 async def _noop(self, *args, **kwargs):
     return None
 

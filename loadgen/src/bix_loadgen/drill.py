@@ -174,7 +174,9 @@ async def run_drill(
     )
     audit = compare(events.events, stored, t0, region)
     phases = measure(events.events, t0, STANDBY_REGION)
-    timeline = workflow_timeline(clients.stepfunctions, env.state_machine_arn, t0)
+    timeline = await asyncio.to_thread(
+        workflow_timeline, clients.stepfunctions, env.state_machine_arn, t0
+    )
     meta = {
         **config.meta,
         "rate": config.rate,
@@ -256,20 +258,45 @@ async def wait_for_recovery(
     return None
 
 
-def workflow_timeline(sfn: Any, state_machine_arn: str | None, t0: float) -> list[dict]:
+def workflow_timeline(
+    sfn: Any,
+    state_machine_arn: str | None,
+    t0: float,
+    *,
+    wait_s: float = 600.0,
+    poll_s: float = 15.0,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> list[dict]:
     """Entered and exited times of each workflow state, in seconds after T0.
 
-    Reads every execution started after T0. Returns an empty list when there
-    is no workflow or no execution, which the report shows as such.
+    Reads every execution started after T0. Writes recover before the
+    workflow ends, because it keeps waiting for the promoted instance to
+    settle, so this waits up to `wait_s` for running executions to finish
+    first. Returns an empty list when there is no workflow or no execution,
+    which the report shows as such.
     """
     if sfn is None or not state_machine_arn:
         return []
+
+    def executions() -> list[dict]:
+        listed = sfn.list_executions(stateMachineArn=state_machine_arn, maxResults=20)
+        return [
+            ex for ex in listed.get("executions", []) if _epoch(ex["startDate"]) >= t0
+        ]
+
+    give_up_at = clock() + wait_s
+    current = executions()
+    while any(ex.get("status") == "RUNNING" for ex in current):
+        if clock() >= give_up_at:
+            log.warning("failover workflow still running; its timeline is partial")
+            break
+        log.info("waiting for the failover workflow to finish")
+        sleep(poll_s)
+        current = executions()
+
     timeline = []
-    executions = sfn.list_executions(stateMachineArn=state_machine_arn, maxResults=20)
-    for ex in executions.get("executions", []):
-        started = _epoch(ex["startDate"])
-        if started < t0:
-            continue
+    for ex in current:
         history = sfn.get_execution_history(
             executionArn=ex["executionArn"], maxResults=1000
         )
