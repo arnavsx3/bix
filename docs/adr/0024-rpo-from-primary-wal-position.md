@@ -8,9 +8,8 @@
 ADR 0022 finds the bookings a real outage would lose from the replica's
 last replay time at the cut. That needs two things it cannot always have:
 
-- **A standby app server to ask.** Pilot light has none before failover
-  (ADR 0011), so the probe through the standby's own name gets no answer
-  before `T0`. Every pilot-light drill so far fell back to the audit after
+- **A standby app server to ask.** Pilot light has none before failover,
+  so the probe through the standby's own name gets no answer before `T0`. Every pilot-light drill so far fell back to the audit after
   failover, which is only a lower bound (`audit_only` in the set B reports).
 - **Replayed, not received.** The replay time says what the replica had
   applied. A promotion first replays everything the replica has received
