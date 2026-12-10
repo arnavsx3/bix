@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "kind": "boot_time",
+  "experiment_id": "boot-configure-144137",
+  "generated_at": "2026-12-10T14:41:37+00:00",
+  "meta": {
+    "git_sha": "8615a7e",
+    "settings": {
+      "boot_mode": "configure",
+      "configured_git_ref": "6e8a105",
+      "region": "us-west-1",
+      "asg": "bix-standby-app"
+    }
+  },
+  "rounds": [
+    {
+      "instance_id": "i-0374552903a6598bf",
+      "image_id": "ami-0fb6d01acb6ac5c19",
+      "instance_type": "t4g.micro",
+      "launch_s": 10.1,
+      "healthy_s": 122.5
+    },
+    {
+      "instance_id": "i-0bb0d68f177495826",
+      "image_id": "ami-0fb6d01acb6ac5c19",
+      "instance_type": "t4g.micro",
+      "launch_s": 10.1,
+      "healthy_s": 131.8
+    },
+    {
+      "instance_id": "i-0411b3afe0ea5081e",
+      "image_id": "ami-0fb6d01acb6ac5c19",
+      "instance_type": "t4g.micro",
+      "launch_s": 10.2,
+      "healthy_s": 144.8
+    },
+    {
+      "instance_id": "i-01b9ec1c1aaacafb7",
+      "image_id": "ami-0fb6d01acb6ac5c19",
+      "instance_type": "t4g.micro",
+      "launch_s": 14.9,
+      "healthy_s": 122.8
+    },
+    {
+      "instance_id": "i-09a9af3312b9ca49e",
+      "image_id": "ami-0fb6d01acb6ac5c19",
+      "instance_type": "t4g.micro",
+      "launch_s": 13.1,
+      "healthy_s": 121.8
+    }
+  ],
+  "healthy_s": {
+    "median": 122.8,
+    "min": 121.8,
+    "max": 144.8,
+    "n": 5
+  },
+  "launch_s": {
+    "median": 10.2,
+    "min": 10.1,
+    "max": 14.9,
+    "n": 5
+  }
+}
