@@ -1,0 +1,156 @@
+name: game-day-queue
+# Runs several game days one after another, unattended (ADR 0025).
+#
+# GitHub keeps only one pending run per concurrency group, so dispatching a
+# third game day while one runs and one waits cancels the waiting one. This
+# workflow holds the list instead: it waits until nothing in the
+# drill-environment group (game-day.yml, nightly-cleanup.yml) is queued or
+# running, starts the next game day, and waits for it to finish. Each game
+# day still builds, drills, opens its report PR and destroys on its own.
+#
+# Example input: "pilot:30:3 warm:10:1 warm:10:1" (mode:interval:threshold).
+on:
+  workflow_dispatch:
+    inputs:
+      drills:
+        description: "Space-separated mode:interval:threshold, run in order, at most 6. Example: pilot:30:3 warm:10:1"
+        type: string
+        required: true
+      rate:
+        description: "Bookings per second, for every drill"
+        type: string
+        default: "5"
+      stop_on_failure:
+        description: "Stop the queue when a game day does not succeed"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# One queue at a time. It is not in the drill-environment group, so it never
+# holds the drill environment itself.
+concurrency:
+  group: game-day-queue
+  cancel-in-progress: false
+
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    # 6 game days of about 50 minutes each, plus waiting for the environment.
+    timeout-minutes: 360
+    permissions:
+      # Start game-day.yml and read its runs. A workflow_dispatch made with
+      # GITHUB_TOKEN does start a run, unlike most events it triggers.
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      DRILLS: ${{ inputs.drills }}
+      RATE: ${{ inputs.rate }}
+      STOP_ON_FAILURE: ${{ inputs.stop_on_failure }}
+    steps:
+      - name: Check the list
+        run: |
+          set -euo pipefail
+          read -r -a drills <<<"$DRILLS"
+          if [ "${#drills[@]}" -lt 1 ] || [ "${#drills[@]}" -gt 6 ]; then
+            echo "::error::give between 1 and 6 drills, got ${#drills[@]}"
+            exit 1
+          fi
+          for d in "${drills[@]}"; do
+            # The same values game-day.yml accepts.
+            if ! [[ "$d" =~ ^(warm|pilot):(30|10):([1-9]|10)$ ]]; then
+              echo "::error::not mode:interval:threshold with mode warm|pilot, interval 30|10, threshold 1-10: $d"
+              exit 1
+            fi
+          done
+          if ! [[ "$RATE" =~ ^[0-9]{1,2}(\.[0-9]+)?$ ]]; then
+            echo "::error::rate must be a number below 100: $RATE"
+            exit 1
+          fi
+          echo "${#drills[@]} drill(s): ${drills[*]}"
+
+      - name: Run the game days in order
+        run: |
+          set -euo pipefail
+          read -r -a drills <<<"$DRILLS"
+
+          # gh calls are retried, so one API error does not end a queue that
+          # has been waiting for hours.
+          ghr() {
+            local i
+            for i in 1 2 3 4 5; do
+              if "$@"; then return 0; fi
+              echo "gh failed (attempt $i); retrying in 20 s" >&2
+              sleep 20
+            done
+            return 1
+          }
+
+          # Unfinished runs in the drill-environment concurrency group.
+          busy() {
+            local wf total=0 n
+            for wf in game-day.yml nightly-cleanup.yml; do
+              n=$(ghr gh run list --workflow "$wf" --limit 20 --json status \
+                --jq '[.[] | select(.status != "completed")] | length')
+              total=$((total + n))
+            done
+            echo "$total"
+          }
+
+          {
+            echo "| # | Drill | Run | Result |"
+            echo "|---|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          n=0
+          for d in "${drills[@]}"; do
+            n=$((n + 1))
+            IFS=: read -r mode interval threshold <<<"$d"
+
+            # Starting a run while another one waits in the group would
+            # cancel the waiting one.
+            while [ "$(busy)" -gt 0 ]; do
+              echo "drill environment busy; checking again in 60 s"
+              sleep 60
+            done
+
+            # A little before now, in case GitHub's clock is behind the
+            # runner's. Nothing else was queued, so no older run matches.
+            since=$(date -u -d '-10 seconds' +%Y-%m-%dT%H:%M:%SZ)
+            ghr gh workflow run game-day.yml \
+              -f standby_mode="$mode" \
+              -f health_check_interval="$interval" \
+              -f failure_threshold="$threshold" \
+              -f rate="$RATE"
+
+            run_id=""
+            for _ in $(seq 1 30); do
+              run_id=$(ghr gh run list --workflow game-day.yml \
+                --event workflow_dispatch --limit 10 \
+                --json databaseId,createdAt \
+                --jq "[.[] | select(.createdAt >= \"$since\")] | sort_by(.createdAt) | .[0].databaseId // empty")
+              [ -n "$run_id" ] && break
+              sleep 10
+            done
+            if [ -z "$run_id" ]; then
+              echo "::error::could not find the game day started for $d"
+              exit 1
+            fi
+            url="https://github.com/$GH_REPO/actions/runs/$run_id"
+            echo "drill $n of ${#drills[@]} ($d): $url"
+
+            while [ "$(ghr gh run view "$run_id" --json status --jq .status)" != completed ]; do
+              sleep 60
+            done
+            conclusion=$(ghr gh run view "$run_id" --json conclusion --jq .conclusion)
+            echo "| $n | $d | [$run_id]($url) | $conclusion |" >> "$GITHUB_STEP_SUMMARY"
+            echo "drill $n ($d): $conclusion"
+
+            if [ "$conclusion" != success ] && [ "$STOP_ON_FAILURE" = true ]; then
+              echo "::error::game day $run_id ($d) ended $conclusion; stopping the queue"
+              exit 1
+            fi
+          done

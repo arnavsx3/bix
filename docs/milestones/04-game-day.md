@@ -17,6 +17,13 @@ and destroys everything, even if the drill fails.
 | 7 | `game-day.yml` workflow: inputs for the experiment settings, jobs for build, drill, report PR and destroy with `if: always()`, one drill at a time, a job timeout | One drill runs from the Actions tab |
 | 8 | `nightly-cleanup.yml`: destroy the drill state if it is not empty, then list resources tagged `project=bix` in both regions, other than the bootstrap stack, and fail if any exist. Also deregister all but the 2 newest AMIs and delete their snapshots | Runs green on an empty account; catches a resource left on purpose |
 | 9 | `docs/runbooks/cleanup.md` | Runbook reviewed |
+| 10 | `game-day-queue.yml`: run a list of game days one after another, each started only when the drill environment is free ([ADR 0025](../adr/0025-game-day-queue.md)) | A list of drills runs from one dispatch |
+
+To run several drills unattended, for example the rest of a set:
+
+```bash
+gh workflow run game-day-queue.yml -f drills="pilot:30:3 warm:10:1 warm:10:1"
+```
 
 ## Measurements
 
