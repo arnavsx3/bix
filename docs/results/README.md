@@ -48,3 +48,13 @@ time (ADR 0022).
 |---|---|---|---|
 | [2026-12-10-gd-48539962428-1.json](../../reports/drills/2026-12-10-gd-48539962428-1.json) | warm, 10 s x 1 | 3 | 2 |
 | [2026-12-10-gd-48547306632-1.json](../../reports/drills/2026-12-10-gd-48547306632-1.json) | warm, 10 s x 1 | 1 | 2 |
+
+## Experiment 3: time until a new server serves traffic
+
+Seconds from scaling the standby from 0 to 1 server until the load
+balancer reports it healthy: median, with the minimum and maximum.
+
+| Boot mode | Rounds | Seconds until healthy | Reports |
+|---|---|---|---|
+| baked | 5 | 38.2 (29.2-42.0) | [2026-12-10-boot-baked-142004.json](../../reports/drills/2026-12-10-boot-baked-142004.json) |
+| configure | 5 | 122.8 (121.8-144.8) | [2026-12-10-boot-configure-144137.json](../../reports/drills/2026-12-10-boot-configure-144137.json) |

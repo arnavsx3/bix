@@ -105,6 +105,8 @@ From 12 drills on AWS. Medians, with the minimum and maximum in brackets:
   about 20 s slower and much less predictably.
 - Every booking counted as lost was confirmed within 0.3 s of the cut, and
   the audit found none missing after failover in any drill.
+- A new server from the golden AMI served traffic after a median of
+  38.2 s, against 122.8 s when configured at boot (5 rounds each).
 
 ![Recovery time by phase](docs/results/rto.svg)
 

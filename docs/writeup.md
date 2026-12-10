@@ -218,7 +218,25 @@ check. Every drill recovered, and every failover workflow ended in
 
 ### Experiment 3: baked AMI vs configuring at boot
 
-To be written from the boot-time reports.
+| Boot mode | Rounds | Seconds until healthy |
+|---|---|---|
+| Golden AMI (baked) | 5 | 38.2 (29.2-42.0) |
+| Plain Amazon Linux 2023, Ansible at boot (configure) | 5 | 122.8 (121.8-144.8) |
+
+- **Baking saves about 85 s per new server.** With the golden AMI, a new
+  standby server passed the load balancer's health checks a median of
+  38.2 s after the scale-up call; configured at boot, 122.8 s, about three
+  times as long. EC2 started both kinds of instance within 15 s, so the
+  difference is the work done at boot: installing packages and the app,
+  which the golden AMI already holds.
+- **Why it matters here.** Pilot light has to start a server during the
+  failover (experiment 1), so its RTO includes one boot. Configured at
+  boot, pilot light would most likely recover about 85 s later than it
+  did, which would make it slower than warm standby by well over a
+  minute instead of about 20 s. Warm standby already has a server, so it
+  would not change.
+- Both modes ran in one session on 2026-12-10, in `us-west-1`, with the
+  same instance type, and each round started from an empty group.
 
 ### Does the cut stop replication?
 
