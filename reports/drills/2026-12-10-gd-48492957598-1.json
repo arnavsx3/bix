@@ -1,0 +1,813 @@
+{
+  "schema_version": 2,
+  "drill_id": "gd-48492957598-1",
+  "generated_at": "2026-12-10T07:45:53+00:00",
+  "meta": {
+    "git_sha": "bbf57110740b3dba6b9dbb1b6b5b6649cbe68c00",
+    "run_url": "https://github.com/arnavsx3/bix/actions/runs/48492957598",
+    "settings": {
+      "standby_mode": "warm",
+      "health_check_interval_s": 10,
+      "failure_threshold": 3,
+      "ami": "ami-07a2a7920cd95ddf1"
+    },
+    "standby_cost": {
+      "standby_monthly_usd": 64.1,
+      "resources": 12,
+      "modules": [
+        "module.network_standby",
+        "module.compute_standby",
+        "module.database_standby",
+        "module.failover"
+      ],
+      "source": "infracost, AWS list prices, usage-based charges excluded"
+    },
+    "rate": 5.0,
+    "cut_duration_s": 0.53,
+    "failover_workflow": [
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ExecutionStarted",
+        "state": null,
+        "at_s": 48.05
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Describe replica",
+        "at_s": 48.07
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Describe replica",
+        "at_s": 48.29
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Still a replica?",
+        "at_s": 48.29
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Still a replica?",
+        "at_s": 48.29
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ParallelStateEntered",
+        "state": "Fail over",
+        "at_s": 48.29
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Promote replica",
+        "at_s": 48.29
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Scale up app servers",
+        "at_s": 48.29
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Scale up app servers",
+        "at_s": 48.52
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Promote replica",
+        "at_s": 48.64
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 48.64
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 63.69
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 63.69
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 63.9
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 63.9
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 63.9
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 63.9
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 78.95
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 78.95
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 79.14
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 79.14
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 79.14
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 79.14
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 94.18
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 94.18
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 94.38
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 94.38
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 94.38
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 94.38
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 109.42
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 109.42
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 109.61
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 109.61
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 109.61
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 109.61
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 124.64
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 124.64
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 124.87
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 124.87
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 124.87
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 124.87
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 139.92
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 139.92
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 140.2
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 140.2
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 140.2
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 140.2
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 155.24
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 155.24
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 155.45
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 155.45
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 155.45
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 155.45
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 170.5
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 170.5
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 170.66
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 170.66
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 170.66
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 170.66
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 185.7
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 185.7
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 185.91
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 185.91
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 185.91
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 185.91
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 200.96
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 200.96
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 201.17
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 201.17
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 201.17
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 201.17
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 216.23
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 216.23
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 216.37
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 216.37
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 216.37
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 216.37
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 231.4
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 231.4
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 231.58
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 231.58
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 231.58
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 231.58
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 246.64
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 246.64
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 246.83
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 246.83
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 246.83
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 246.83
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 261.86
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 261.86
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 262.05
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 262.05
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 262.05
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 262.05
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 277.1
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 277.1
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 277.28
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 277.28
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 277.28
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 277.28
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 292.35
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 292.35
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 292.54
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 292.54
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 292.54
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 292.54
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 307.59
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 307.59
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 307.77
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 307.77
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 307.77
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateEntered",
+        "state": "Wait for promotion",
+        "at_s": 307.77
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "WaitStateExited",
+        "state": "Wait for promotion",
+        "at_s": 322.81
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateEntered",
+        "state": "Check promotion",
+        "at_s": 322.81
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "TaskStateExited",
+        "state": "Check promotion",
+        "at_s": 323.0
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateEntered",
+        "state": "Promoted?",
+        "at_s": 323.0
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ChoiceStateExited",
+        "state": "Promoted?",
+        "at_s": 323.0
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "SucceedStateEntered",
+        "state": "Database promoted",
+        "at_s": 323.0
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "SucceedStateExited",
+        "state": "Database promoted",
+        "at_s": 323.0
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ParallelStateExited",
+        "state": "Fail over",
+        "at_s": 323.0
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "SucceedStateEntered",
+        "state": "Failover done",
+        "at_s": 323.0
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "SucceedStateExited",
+        "state": "Failover done",
+        "at_s": 323.0
+      },
+      {
+        "execution": "a03e8b2e-7159-d4ab-c8b4-6665939048d7_050f5025-100d-f2db-19d0-4de45e3fcc95",
+        "event": "ExecutionSucceeded",
+        "state": null,
+        "at_s": 323.03
+      }
+    ]
+  },
+  "t0": "2026-12-10T07:40:18.687+00:00",
+  "rto": {
+    "detection_s": 42.25,
+    "traffic_shift_s": 59.54,
+    "read_recovery_s": 60.28,
+    "write_recovery_s": 59.54,
+    "total_s": 59.54
+  },
+  "rpo": {
+    "lost_bookings": 2,
+    "method": "replica_at_cut",
+    "missing_at_cut": 2,
+    "missing_after_failover": 0,
+    "window_start_s": -0.21,
+    "window_end_s": -0.01,
+    "lost_seqs": [
+      603,
+      604
+    ],
+    "lost_seqs_truncated": false
+  },
+  "requests": {
+    "bookings_after_t0": 611,
+    "failed_bookings": 296,
+    "skipped_bookings": 0
+  },
+  "audit": {
+    "audited_region": "us-west-1",
+    "confirmed": 920,
+    "stored": 920,
+    "unconfirmed_stored": 0
+  },
+  "replication": {
+    "last_replay_at_t0": 1796888418.23,
+    "probe_age_s": 0.2,
+    "lag_at_t0_s": 0.4,
+    "progressed_after_t0": true
+  },
+  "standby_region": "us-west-1"
+}
