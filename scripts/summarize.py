@@ -132,17 +132,23 @@ def summarise(reports: list[dict[str, Any]]) -> dict[Group, dict[str, Any]]:
         groups, key=lambda g: (g.standby_mode, -g.interval_s, g.threshold)
     ):
         rs = groups[group]
+        # Audit-only drills give a lower bound. Where a group also has drills
+        # with a position at the cut, its RPO comes from those alone; the
+        # audit-only ones still count for RTO and cost.
+        measured = [r for r in rs if r["rpo"]["method"] != AUDIT_ONLY]
         out[group] = {
             "drills": len(rs),
             "recovered": sum(1 for r in rs if r["rto"]["total_s"] is not None),
             "phases": {k: stat([r["rto"][k] for r in rs]) for k, _ in PHASES},
-            "lost": stat([float(r["rpo"]["lost_bookings"]) for r in rs]),
+            "lost": stat([float(r["rpo"]["lost_bookings"]) for r in measured or rs]),
             "failed": stat([float(r["requests"]["failed_bookings"]) for r in rs]),
             "cost": stat([standby_cost(r) for r in rs]),
-            # Some drills had no replica position at the cut, so their loss
-            # is only what the audit after failover found.
-            "audit_only": any(r["rpo"]["method"] == AUDIT_ONLY for r in rs),
-            "methods": sorted({r["rpo"]["method"] for r in rs}, key=method_order),
+            # No drill had a replica position at the cut, so the loss is only
+            # what the audit after failover found.
+            "audit_only": not measured,
+            "methods": sorted(
+                {r["rpo"]["method"] for r in measured or rs}, key=method_order
+            ),
             "files": [r["_file"] for r in rs],
         }
     return out
@@ -258,6 +264,8 @@ def render_markdown(
         if s["recovered"] != s["drills"]:
             drills += f" ({s['drills'] - s['recovered']} did not recover)"
         lost = s["lost"].cell(0) + (" (at least)" if s["audit_only"] else "")
+        if s["lost"].n < s["drills"]:
+            lost += f" ({s['lost'].n} of {s['drills']} drills)"
         methods = ", ".join(METHOD_LABELS.get(m, m) for m in s["methods"])
         lines.append(
             f"| {group.label} | {drills} | "
@@ -272,9 +280,12 @@ def render_markdown(
         "found missing. RPO from says how the replica's position at the cut",
         "was found: the replica's WAL flush position, as the primary reported",
         "it (ADR 0024), or the replica's last replay time, from the standby",
-        '(ADR 0022). "At least" marks groups where a drill had only the',
-        "audit. Standby cost is the monthly list price of the standby",
-        "region's resources from Infracost, without usage-based charges.",
+        "(ADR 0022). Drills with only the audit after failover give a lower",
+        "bound, so where a group has others, its lost bookings come from the",
+        'others alone, and the count says how many. "At least" marks groups',
+        "where every drill had only the audit. Standby cost is the monthly",
+        "list price of the standby region's resources from Infracost,",
+        "without usage-based charges.",
         "",
         "![Recovery time by phase](rto.svg)",
         "",

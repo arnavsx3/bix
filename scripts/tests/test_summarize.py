@@ -94,10 +94,28 @@ def test_groups_and_medians(reports_dir):
     assert (total.median, total.low, total.high, total.n) == (310, 300, 320, 2)
     pilot = groups["pilot, 30 s x 3"]
     assert pilot["drills"] == 2
-    assert pilot["audit_only"] is True
-    assert pilot["methods"] == ["primary_lsn_at_cut", "audit_only"]
+    # b1 had only the audit, a lower bound, so the RPO comes from b2 alone;
+    # both still count for RTO.
+    assert pilot["audit_only"] is False
+    assert pilot["methods"] == ["primary_lsn_at_cut"]
+    assert (pilot["lost"].median, pilot["lost"].n) == (1, 1)
+    assert pilot["phases"]["write_recovery_s"].n == 2
     assert warm["audit_only"] is False
     assert warm["methods"] == ["replica_at_cut"]
+
+
+def test_group_with_only_the_audit_is_at_least(tmp_path):
+    for r in [
+        report("p1", mode="pilot", lost=0, method="audit_only"),
+        report("p2", mode="pilot", lost=2, method="audit_only"),
+    ]:
+        (tmp_path / f"{r['drill_id']}.json").write_text(json.dumps(r))
+    summary = summarize.summarise(summarize.load_reports(tmp_path))
+    (pilot,) = summary.values()
+    assert pilot["audit_only"] is True
+    assert pilot["lost"].n == 2
+    md = summarize.render_markdown(summary)
+    assert "| 1 (0-2) (at least) | audit only |" in md
 
 
 def test_reads_schema_2_and_3(reports_dir):
@@ -127,7 +145,7 @@ def test_markdown(reports_dir):
     )
     assert "| warm, 30 s x 3 | 3 (1 did not recover) |" in md
     assert "310.0 (300.0-320.0)" in md
-    assert "3 (1-5) (at least) | WAL position, audit only | 1000 (1000-1000) |" in md
+    assert "| 1 (1-1) (1 of 2 drills) | WAL position | 1000 (1000-1000) |" in md
     assert "| 2 (2-2) | replay time | 1000 (1000-1000) | 80.50" in md
     assert "RPO methods compared" not in md
     assert "| 80.50 (80.50-80.50) |" in md
