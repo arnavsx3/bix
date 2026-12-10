@@ -62,18 +62,29 @@ analysis works only from that file and the audit.
 | Traffic shift | First response from the standby region, to any request |
 | Read recovery | First successful read served by the standby |
 | Write recovery (total RTO) | First successful booking served by the standby |
-| RPO | Confirmed bookings the replica did not have at `T0`, plus any missing from the promoted database ([ADR 0022](adr/0022-rpo-from-replica-position-at-cut.md)) |
+| RPO | Confirmed bookings committed past the replica's flush position at `T0`, plus any missing from the promoted database ([ADR 0024](adr/0024-rpo-from-primary-wal-position.md)) |
 | Failed requests | Booking attempts after `T0` that failed before write recovery |
 | Standby cost | Monthly list price of the standby resources, from Infracost on the drill's own plan ([ADR 0018](adr/0018-standby-cost-from-infracost.md)) |
 
-Two checks find lost bookings. At the cut: the load generator probes the
-standby's `/status` four times a second for the replica's last replay time,
-and records the database time of every booking it sees confirmed. Both
-times come from the primary database's clock. A confirmed booking stored
-after the replica's replay time at `T0` was not on the replica, so a real
-region loss would lose it. After failover: the audit pages through every
-stored sequence number in the promoted database, through the standby's own
-name, and compares them with the confirmed bookings.
+Lost bookings are found at the cut and after failover. At the cut: every
+booking response carries the WAL position just after its commit, and the
+load generator probes the primary's `/status` four times a second for the
+replica's flush position, as the primary sees it in `pg_stat_replication`.
+A confirmed booking committed past the replica's flush position at `T0`
+was not safely on the replica, so a real region loss would lose it
+([ADR 0024](adr/0024-rpo-from-primary-wal-position.md)). Both positions
+are in the same WAL, so no clocks are compared. After failover: the audit
+pages through every stored sequence number in the promoted database,
+through the standby's own name, and compares them with the confirmed
+bookings.
+
+Sets A and C, and the first runs of set B, used an earlier check at the cut
+([ADR 0022](adr/0022-rpo-from-replica-position-at-cut.md)): the replica's
+last replay time from the standby's `/status`, against the time the
+primary stored each booking. Pilot light has no standby app server before
+failover to ask, so those set B drills had only the audit, a lower bound.
+Set B was rerun with the WAL check. Drills that ran both checks report
+both, so the two can be compared.
 
 ### Experiments
 
@@ -125,8 +136,9 @@ ACLs. An earlier test had seemed to show the opposite
 nothing new was committed, so it could not tell.
 
 That is why the RPO is measured from the replica's position at the cut
-([ADR 0022](adr/0022-rpo-from-replica-position-at-cut.md)). Each report
-also says whether the replica kept replaying after the cut, and how many
+([ADR 0022](adr/0022-rpo-from-replica-position-at-cut.md), then
+[ADR 0024](adr/0024-rpo-from-primary-wal-position.md)). Each report also
+says whether the replica kept replaying after the cut, and how many
 bookings the audit after failover found missing.
 
 ## Limitations
@@ -136,10 +148,13 @@ bookings the audit after failover found missing.
   drill. The failover path avoids depending on them, but the drill cannot
   prove it would survive their loss.
 - **Replication and the cut.** The cut does not stop replication, so the
-  RPO comes from the replica's position at the cut (ADR 0022). That count
-  can be slightly high: up to a quarter second of bookings that reached
-  the replica just before `T0`, and any it had received but not yet
-  replayed, count as lost.
+  RPO comes from the replica's position at the cut (ADR 0024). That count
+  can only be high, never low: bookings the replica flushed in the last
+  quarter second before `T0`, after the primary's last answer, count as
+  lost, and each booking's position can be a little past its own commit.
+  The earlier replay-time check (ADR 0022) had the same quarter-second
+  margin, and also counted bookings the replica had received but not yet
+  replayed.
 - **Split brain is not handled.** In a real partial outage, clients that
   can still reach the old primary could write to it after the replica is
   promoted. The drill isolates the primary completely, so it cannot hit

@@ -65,7 +65,11 @@ resources count as standby is in
 - Split brain is possible in a real partial outage and is not handled.
 - Small sample sizes.
 - The cut does not stop replication, so the RPO comes from the replica's
-  position at the cut (ADR 0022), with its margin.
+  position at the cut (ADR 0024), with its margin.
+- Sets A and C and the first set B drills used the replay-time check
+  (ADR 0022). The first set B drills had only the audit, so set B is rerun
+  with the WAL check (ADR 0024). The first runs still count for RTO and
+  cost.
 
 ## Cost
 

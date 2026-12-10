@@ -31,9 +31,12 @@ ACL.
 | Database promotion | First successful booking served by the standby |
 | Total RTO | Same as database promotion |
 
-- **RPO:** confirmed bookings the replica did not have at `T0`, plus any
-  missing from the promoted database, and the time range they came from
-  ([ADR 0022](../adr/0022-rpo-from-replica-position-at-cut.md)).
+- **RPO:** confirmed bookings committed past the replica's flush position
+  at `T0`, as the primary reported it, plus any missing from the promoted
+  database, and the time range they came from
+  ([ADR 0024](../adr/0024-rpo-from-primary-wal-position.md), which replaced
+  the replay-time check of
+  [ADR 0022](../adr/0022-rpo-from-replica-position-at-cut.md)).
 - **Failed requests:** every booking attempt between `T0` and the end of the
   total RTO that did not succeed.
 - The load generator opens a new connection for every request, so DNS
@@ -56,11 +59,14 @@ replicated yet. If RDS replication traffic does not pass through the
 subnet's network ACL, the replica keeps catching up after the cut, and the
 audit would find fewer losses than a real region loss would cause.
 
-Measurement: `/status` on the standby reports the replica's last replay
-time, and each booking response carries the time the primary stored it,
-both on the database's clock. Bookings stored after the replica's replay
-time at `T0` count as lost, as do any the audit cannot find. Each report
-also says whether the replay time moved after `T0`.
+Measurement ([ADR 0024](../adr/0024-rpo-from-primary-wal-position.md)):
+`/status` on the primary reports the replica's flush position from
+`pg_stat_replication`, and each booking response carries the WAL position
+just after its commit. Bookings committed past the flush position at `T0`
+count as lost, as do any the audit cannot find. The standby's `/status`
+still reports the replica's last replay time, so each report also gives
+the replay-time count of ADR 0022 when a standby app server could answer,
+and whether the replay time moved after `T0`.
 
 ## Reports
 

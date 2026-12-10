@@ -1,7 +1,13 @@
 # 0022. RPO from the replica's position at the cut
 
-- **Status:** accepted
+- **Status:** superseded by 0024
 - **Date:** 2026-12-09
+
+[ADR 0024](0024-rpo-from-primary-wal-position.md) takes the replica's
+position from the primary, as WAL positions, so pilot light gets a real
+RPO too. The replay-time check below still runs in every drill where a
+standby app server answers, and is reported next to the new one. Reports
+from before ADR 0024 (`schema_version` 2) used this check alone.
 
 ## Context
 

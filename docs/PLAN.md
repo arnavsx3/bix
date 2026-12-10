@@ -23,9 +23,10 @@ destroys everything.
    scales up the app servers.
 5. The load generator records the first successful read and the first
    successful booking served by the standby region.
-6. The drill counts the confirmed bookings the replica did not have at the
-   cut, and the audit compares every confirmed booking against the promoted
-   database ([ADR 0022](adr/0022-rpo-from-replica-position-at-cut.md)).
+6. The drill counts the confirmed bookings committed past the replica's
+   flush position at the cut, as the primary reported it, and the audit
+   compares every confirmed booking against the promoted database
+   ([ADR 0024](adr/0024-rpo-from-primary-wal-position.md)).
 7. A drill report (JSON and Markdown) is written to `reports/drills/`.
 8. Terraform destroys everything. This step runs even if the drill fails.
 
@@ -105,6 +106,11 @@ answer to each.
    outside the subnets' network ACLs. The RPO is now measured from the
    replica's position at the cut, which is what a real region loss would
    leave, plus anything the audit finds missing.
+   **Revised again ([ADR 0024](adr/0024-rpo-from-primary-wal-position.md)):**
+   the replica's position comes from the primary, as WAL positions, so
+   pilot light (no standby app server before failover) gets a real RPO
+   too. The replay-time check from ADR 0022 is kept for comparison. Set B
+   is rerun with it.
 3. **Domain (milestone 2).** Choose the existing domain and subdomain. The
    account has no hosted zones and cannot register domains on the Free plan,
    so the plan is a hosted zone for the subdomain in this account, delegated

@@ -18,9 +18,11 @@ primary region off while bookings are being made, then measures:
 - **RTO:** how long users could not use the app, measured from outside AWS and
   broken into detection, traffic shift and database promotion.
 - **RPO:** exactly which confirmed bookings were lost. Every booking carries a
-  sequence number. The drill counts the confirmed bookings the replica did
-  not have at the moment of the cut, and an audit checks each one against
-  the promoted database ([ADR 0022](docs/adr/0022-rpo-from-replica-position-at-cut.md)).
+  sequence number and the WAL position of its commit. The drill counts the
+  confirmed bookings committed past the replica's flush position at the
+  moment of the cut, as the primary reported it, and an audit checks each
+  one against the promoted database
+  ([ADR 0024](docs/adr/0024-rpo-from-primary-wal-position.md)).
 
 After the drill, everything is destroyed. The environment exists only while a
 drill or test is running.
