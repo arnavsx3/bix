@@ -90,10 +90,27 @@ bix/
 
 ## Results
 
-No drills have run yet. Results will appear in
-[`docs/results/`](docs/results/README.md), generated from the committed
-drill reports, and the method and limitations are in the
-[write-up draft](docs/writeup.md).
+From 12 drills on AWS. Medians, with the minimum and maximum in brackets:
+
+| Settings | Drills | Total RTO (s) | Lost bookings | Standby cost (USD/month) |
+|---|---|---|---|---|
+| Warm standby, health check 30 s x 3 | 3 | 119.7 (119.7-120.8) | 1 (0-2) | 64.10 |
+| Pilot light, health check 30 s x 3 | 5 | 139.2 (127.4-165.4) | 2 (1-3) | 56.80 |
+| Warm standby, health check 10 s x 3 | 2 | 89.8 (59.5-120.1) | 2 (1-2) | 64.10 |
+| Warm standby, health check 10 s x 1 | 2 | 58.7 (58.5-58.9) | 2 (1-3) | 64.10 |
+
+- A faster health check halved the time users could not book, from
+  119.7 s to 58.7 s. Most of what is left is the 60-second DNS TTL.
+- Pilot light saves USD 7.30 a month over warm standby, and recovers
+  about 20 s slower and much less predictably.
+- Every booking counted as lost was confirmed within 0.3 s of the cut, and
+  the audit found none missing after failover in any drill.
+
+![Recovery time by phase](docs/results/rto.svg)
+
+The full table, every report and the charts are in
+[`docs/results/`](docs/results/README.md). The method, the findings and
+the limitations are in the [write-up](docs/writeup.md).
 
 ## Roadmap
 
