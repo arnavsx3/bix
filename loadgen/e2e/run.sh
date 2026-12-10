@@ -41,6 +41,7 @@ echo "== load: $drill_id, ${warmup}s warm-up"
 uv run --locked bix-loadgen run \
   --url http://127.0.0.1:18080 \
   --standby-url http://127.0.0.1:18082 \
+  --primary-url http://127.0.0.1:18081 \
   --client-id "$drill_id" --rate 10 --events "$events" &
 loadgen_pid=$!
 sleep "$warmup"
@@ -91,8 +92,17 @@ if None not in (rto["traffic_shift_s"], rto["write_recovery_s"]) and not (
     rto["traffic_shift_s"] <= rto["write_recovery_s"]
 ):
     problems.append("traffic shift after write recovery")
-if r["rpo"]["method"] != "replica_at_cut":
-    problems.append("no replica position at the cut, so the RPO is the audit only")
+rpo = r["rpo"]
+if rpo["method"] != "primary_lsn_at_cut":
+    problems.append(f"RPO method is {rpo['method']}, not primary_lsn_at_cut")
+if rpo["by_method"]["replica_at_cut"] is None:
+    problems.append("no replay time at the cut to compare with")
+if r["replication"]["primary"]["replica_count"] != 1:
+    problems.append("the primary did not report exactly one replica")
+# The cut also stops replication here, so nothing the replica lacked at the
+# cut can turn up after failover.
+if rpo["missing_after_failover"] > rpo["missing_at_cut"]:
+    problems.append("the audit found more missing than the check at the cut")
 if problems:
     sys.exit("FAIL: " + "; ".join(problems))
 print("PASS")

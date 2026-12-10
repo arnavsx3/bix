@@ -69,6 +69,10 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument(
         "--standby-url", help="standby region's own URL, for the replication check"
     )
+    run.add_argument(
+        "--primary-url",
+        help="primary region's own URL, for the replica's WAL positions",
+    )
     run.add_argument("--health-check-id", help="Route 53 health check to sample")
     run.add_argument(
         "--timeout", type=float, default=2.0, help="request timeout in seconds"
@@ -141,6 +145,7 @@ async def _run(args: argparse.Namespace) -> int:
         client_id=args.client_id,
         rate=args.rate,
         standby_url=args.standby_url.rstrip("/") if args.standby_url else None,
+        primary_url=args.primary_url.rstrip("/") if args.primary_url else None,
         health_check_id=args.health_check_id,
         timeout=args.timeout,
     )
@@ -196,7 +201,7 @@ async def _report(args: argparse.Namespace) -> int:
         )
     audit = compare(events, stored, t0, region)
     phases = measure(events, t0, args.standby_region)
-    loss = data_loss(events, audit, phases.replication, t0)
+    loss = data_loss(events, audit, phases.replication, t0, phases.primary)
     report = build_report(
         drill_id=args.drill_id, meta=meta, phases=phases, audit=audit, loss=loss
     )

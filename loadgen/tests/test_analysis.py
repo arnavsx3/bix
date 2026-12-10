@@ -1,6 +1,6 @@
 import pytest
 
-from bix_loadgen.analysis import measure, replication
+from bix_loadgen.analysis import PrimaryView, measure, primary_view, replication
 from bix_loadgen.events import Event, Kind, Target
 
 T0 = 1_000.0
@@ -156,3 +156,61 @@ def test_replication_unknown_without_probes():
     repl = replication([], T0)
     assert repl.last_replay_at_t0 is None
     assert repl.progressed_after_t0 is None
+
+
+def primary_status(sent, flush, wal=None, *, writable=True, latency=0.05):
+    return Event(
+        kind=Kind.STATUS,
+        sent_at=sent,
+        received_at=sent + latency,
+        target=Target.PRIMARY,
+        status=200,
+        served_by=PRIMARY,
+        db_writable=writable,
+        wal_lsn=wal or flush,
+        replica_count=1,
+        replica_flush_lsn=flush,
+        replica_replay_lsn=flush,
+    )
+
+
+def test_primary_view_at_the_cut():
+    events = [
+        primary_status(T0 - 1, "0/1000", "0/1200"),
+        primary_status(T0 - 0.3, "0/2000", "0/2400"),
+        # Answered after T0: not the position at the cut.
+        primary_status(T0 - 0.02, "0/3000"),
+    ]
+    view = primary_view(events, T0)
+    assert view.flush_lsn_at_t0 == "0/2000"
+    assert view.wal_lsn_at_t0 == "0/2400"
+    assert view.lag_bytes_at_t0 == 0x400
+    assert view.probe_age_s == pytest.approx(0.25)
+    assert view.replica_count == 1
+
+
+def test_primary_view_takes_the_highest_position():
+    # A slow answer arrives last but holds an older position.
+    events = [
+        primary_status(T0 - 0.5, "0/2000", latency=0.1),
+        primary_status(T0 - 0.9, "0/1000", latency=0.6),
+    ]
+    view = primary_view(events, T0)
+    assert view.flush_lsn_at_t0 == "0/2000"
+    assert view.probe_age_s == pytest.approx(0.4)
+
+
+def test_primary_view_ignores_answers_without_a_position():
+    events = [
+        primary_status(T0 - 1, None),
+        # A primary that is not writable is not the primary.
+        primary_status(T0 - 1, "0/1000", writable=False),
+        # The main name's probes are not the primary's own.
+        Event(**{**primary_status(T0 - 1, "0/1000").__dict__, "target": Target.MAIN}),
+    ]
+    assert primary_view(events, T0) == PrimaryView()
+
+
+def test_measure_includes_the_primary_view():
+    events = failover_events() + [primary_status(T0 - 1, "0/1000")]
+    assert measure(events, T0, STANDBY).primary.flush_lsn_at_t0 == "0/1000"

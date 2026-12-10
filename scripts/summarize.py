@@ -13,8 +13,9 @@ mode, health check interval, failure threshold), and writes:
 - docs/results/rto.svg: total RTO by phase for each group
 - docs/results/rpo.svg: lost bookings for each group
 
-Boot-time reports from experiment 3 (scripts/boot_time.py) get their own
-table, grouped by boot mode.
+Drills where both checks at the cut ran (ADR 0022 and ADR 0024) also get a
+table comparing what each found. Boot-time reports from experiment 3
+(scripts/boot_time.py) get their own table, grouped by boot mode.
 
 Only committed reports are read, so every published number comes from one
 (docs/PLAN.md). The output is the same on every run for the same reports,
@@ -49,16 +50,28 @@ class Group:
         return f"{self.standby_mode}, {self.interval_s} s x {self.threshold}"
 
 
-# Report schema each kind of report must have. Drill reports moved to 2
-# when the RPO started using the replica's position at the cut (ADR 0022).
-SCHEMAS = {"boot_time": 1, None: 2}
+# Report schemas each kind of report may have. Drill reports moved to 2
+# when the RPO started using the replica's position at the cut (ADR 0022),
+# and to 3 when it came from the primary's WAL positions (ADR 0024). Both
+# give the RPO the same way: rpo.lost_bookings, found by rpo.method.
+SCHEMAS = {"boot_time": {1}, None: {2, 3}}
+
+# How each drill's RPO was found, as the results table names it.
+PRIMARY_LSN = "primary_lsn_at_cut"
+REPLICA_AT_CUT = "replica_at_cut"
+AUDIT_ONLY = "audit_only"
+METHOD_LABELS = {
+    PRIMARY_LSN: "WAL position",
+    REPLICA_AT_CUT: "replay time",
+    AUDIT_ONLY: "audit only",
+}
 
 
 def load_reports(directory: Path) -> list[dict[str, Any]]:
     reports = []
     for path in sorted(directory.glob("*.json")):
         report = json.loads(path.read_text())
-        if report.get("schema_version") != SCHEMAS.get(report.get("kind"), -1):
+        if report.get("schema_version") not in SCHEMAS.get(report.get("kind"), ()):
             print(f"skipping {path}: unknown schema", file=sys.stderr)
             continue
         report["_file"] = path.name
@@ -128,10 +141,57 @@ def summarise(reports: list[dict[str, Any]]) -> dict[Group, dict[str, Any]]:
             "cost": stat([standby_cost(r) for r in rs]),
             # Some drills had no replica position at the cut, so their loss
             # is only what the audit after failover found.
-            "audit_only": any(r["rpo"]["method"] != "replica_at_cut" for r in rs),
+            "audit_only": any(r["rpo"]["method"] == AUDIT_ONLY for r in rs),
+            "methods": sorted({r["rpo"]["method"] for r in rs}, key=method_order),
             "files": [r["_file"] for r in rs],
         }
     return out
+
+
+def method_order(method: str) -> tuple[int, str]:
+    known = list(METHOD_LABELS)
+    return (known.index(method) if method in known else len(known), method)
+
+
+def method_comparison(reports: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drills where both checks at the cut ran, with what each found."""
+    rows = []
+    for r in reports:
+        if is_boot(r):
+            continue
+        found = r["rpo"].get("by_method") or {}
+        if found.get(PRIMARY_LSN) is None or found.get(REPLICA_AT_CUT) is None:
+            continue
+        rows.append(
+            {
+                "file": r["_file"],
+                "group": group_of(r),
+                PRIMARY_LSN: found[PRIMARY_LSN],
+                REPLICA_AT_CUT: found[REPLICA_AT_CUT],
+            }
+        )
+    return rows
+
+
+def render_comparison(rows: list[dict[str, Any]]) -> list[str]:
+    lines = [
+        "## RPO methods compared",
+        "",
+        "Drills where both checks at the cut ran: confirmed bookings past the",
+        "replica's flush position, as the primary reported it (ADR 0024, the",
+        "RPO), and confirmed bookings stored after the replica's last replay",
+        "time (ADR 0022).",
+        "",
+        "| Report | Settings | Past the flush position | After the replay time |",
+        "|---|---|---|---|",
+    ]
+    for row in rows:
+        lines.append(
+            f"| [{row['file']}](../../reports/drills/{row['file']}) | "
+            f"{row['group'].label} | {row[PRIMARY_LSN]} | {row[REPLICA_AT_CUT]} |"
+        )
+    lines.append("")
+    return lines
 
 
 def summarise_boot(reports: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -167,7 +227,9 @@ def render_boot(boot: dict[str, dict[str, Any]]) -> list[str]:
 
 
 def render_markdown(
-    summary: dict[Group, dict[str, Any]], boot: dict[str, dict[str, Any]] | None = None
+    summary: dict[Group, dict[str, Any]],
+    boot: dict[str, dict[str, Any]] | None = None,
+    comparison: list[dict[str, Any]] | None = None,
 ) -> str:
     lines = [
         "# Results",
@@ -187,28 +249,32 @@ def render_markdown(
         "",
         "| Settings | Drills | "
         + " | ".join(label for _, label in PHASES)
-        + " | Lost bookings | Failed requests | Standby cost (USD/month) |",
-        "|---|---|" + "---|" * (len(PHASES) + 3),
+        + " | Lost bookings | RPO from | Failed requests"
+        + " | Standby cost (USD/month) |",
+        "|---|---|" + "---|" * (len(PHASES) + 4),
     ]
     for group, s in summary.items():
         drills = f"{s['drills']}"
         if s["recovered"] != s["drills"]:
             drills += f" ({s['drills'] - s['recovered']} did not recover)"
         lost = s["lost"].cell(0) + (" (at least)" if s["audit_only"] else "")
+        methods = ", ".join(METHOD_LABELS.get(m, m) for m in s["methods"])
         lines.append(
             f"| {group.label} | {drills} | "
             + " | ".join(s["phases"][k].cell() for k, _ in PHASES)
-            + f" | {lost} | {s['failed'].cell(0)} | {s['cost'].cell(2)} |"
+            + f" | {lost} | {methods} | {s['failed'].cell(0)} | {s['cost'].cell(2)} |"
         )
     lines += [
         "",
         "Settings are standby mode, then the health check interval times the",
         "failure threshold. Lost bookings are the confirmed bookings the",
         "replica did not have at the cut, plus any the audit after failover",
-        'found missing (ADR 0022). "At least" marks groups where a drill had',
-        "only the audit. Standby cost is the monthly list price of the",
-        "standby region's resources from Infracost, without usage-based",
-        "charges.",
+        "found missing. RPO from says how the replica's position at the cut",
+        "was found: the replica's WAL flush position, as the primary reported",
+        "it (ADR 0024), or the replica's last replay time, from the standby",
+        '(ADR 0022). "At least" marks groups where a drill had only the',
+        "audit. Standby cost is the monthly list price of the standby",
+        "region's resources from Infracost, without usage-based charges.",
         "",
         "![Recovery time by phase](rto.svg)",
         "",
@@ -221,6 +287,8 @@ def render_markdown(
         files = ", ".join(f"[{f}](../../reports/drills/{f})" for f in s["files"])
         lines.append(f"- {group.label}: {files}")
     lines.append("")
+    if comparison:
+        lines += render_comparison(comparison)
     if boot:
         lines += render_boot(boot)
     return "\n".join(lines)
@@ -280,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
     boot = summarise_boot(reports)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "README.md").write_text(
-        render_markdown(summary, boot), encoding="utf-8"
+        render_markdown(summary, boot, method_comparison(reports)), encoding="utf-8"
     )
     if summary:
         render_charts(summary, args.out)

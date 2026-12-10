@@ -22,6 +22,7 @@ pytestmark = pytest.mark.anyio
 ENV = Environment(
     app_url="http://app.test",
     standby_url="http://standby.test",
+    primary_url="http://primary.test",
     health_check_id=None,
     primary_subnet_ids=["subnet-a", "subnet-b"],
     fault_acl_id="acl-fault",
@@ -82,13 +83,22 @@ async def test_full_drill(tmp_path, monkeypatch):
     report = json.loads(json_path.read_text())
     assert report["drill_id"] == "d1"
     assert report["meta"]["git_sha"] == "abc1234"
-    assert report["rpo"]["lost_bookings"] == 2
-    assert report["rpo"]["lost_seqs"] == [3, 4]
-    # The fake stores every booking at its replay time, so the replica had
-    # them all at the cut; the two lost ones are found by the audit.
-    assert report["rpo"]["method"] == "replica_at_cut"
-    assert report["rpo"]["missing_at_cut"] == 0
-    assert report["rpo"]["missing_after_failover"] == 2
+    rpo = report["rpo"]
+    # The two the cut removed are found by the audit.
+    assert rpo["missing_after_failover"] == 2
+    assert {3, 4} <= set(rpo["lost_seqs"])
+    # The fake's replica keeps up, but bookings committed between the last
+    # primary probe and the cut are past the position that probe saw, so
+    # they count as lost too (ADR 0024). With a booking every 0.02 s and a
+    # probe every 0.05 s, that is only the last few.
+    assert rpo["method"] == "primary_lsn_at_cut"
+    assert rpo["by_method"]["replica_at_cut"] == 0
+    newest = max(rpo["lost_seqs"])
+    at_cut = set(rpo["lost_seqs"]) - {3, 4}
+    assert len(at_cut) == rpo["missing_at_cut"] <= 10
+    assert all(seq > newest - 10 for seq in at_cut)
+    assert report["replication"]["primary"]["lag_bytes_at_t0"] == 0
+    assert rpo["lost_bookings"] == len(rpo["lost_seqs"])
     rto = report["rto"]
     assert 0 < rto["traffic_shift_s"] <= rto["write_recovery_s"]
     assert rto["write_recovery_s"] == pytest.approx(0.5, abs=0.3)
@@ -96,6 +106,48 @@ async def test_full_drill(tmp_path, monkeypatch):
     assert report["audit"]["audited_region"] == "us-west-1"
     assert md_path.read_text().startswith("# Drill d1")
     assert (tmp_path / "events.jsonl").read_text().count('"t0"') == 1
+
+
+async def test_drill_counts_bookings_past_the_flush_position(tmp_path, monkeypatch):
+    app = FakeApp()
+    # The replica's flush position is two bookings behind the primary.
+    app.replica_lag_bytes = 0x200
+    monkeypatch.setattr(drill, "cut", fake_cut(app, lose=set()))
+    json_path, _ = await drill.run_drill(
+        ENV,
+        fast_config(),
+        Clients(ec2=None, stepfunctions=None, route53=None),
+        None,
+        tmp_path,
+        transport=app.transport(),
+    )
+    rpo = json.loads(json_path.read_text())["rpo"]
+    assert rpo["method"] == "primary_lsn_at_cut"
+    # At least the two behind at the last probe; more if bookings committed
+    # between that probe and the cut.
+    assert rpo["missing_at_cut"] >= 2
+    assert rpo["lost_bookings"] == rpo["missing_at_cut"]
+    assert rpo["missing_after_failover"] == 0
+    # The replay time check cannot see the difference: the fake replays
+    # at the time it stores bookings.
+    assert rpo["by_method"]["replica_at_cut"] == 0
+
+
+async def test_drill_without_primary_url_uses_the_replay_time(tmp_path, monkeypatch):
+    app = FakeApp()
+    monkeypatch.setattr(drill, "cut", fake_cut(app, lose=set()))
+    env = Environment(**{**ENV.__dict__, "primary_url": None})
+    json_path, _ = await drill.run_drill(
+        env,
+        fast_config(),
+        Clients(ec2=None, stepfunctions=None, route53=None),
+        None,
+        tmp_path,
+        transport=app.transport(),
+    )
+    rpo = json.loads(json_path.read_text())["rpo"]
+    assert rpo["method"] == "replica_at_cut"
+    assert rpo["by_method"] == {"primary_lsn_at_cut": None, "replica_at_cut": 0}
 
 
 async def test_aborts_before_cut_when_primary_is_unhealthy(tmp_path, monkeypatch):
@@ -129,6 +181,13 @@ def test_environment_from_terraform():
     }
     env = Environment.from_terraform(outputs)
     assert env.app_url == "https://app.bix.example.com"
+    # Optional: environments from before ADR 0024 work without it.
+    assert env.primary_url is None
+    outputs["primary_url"] = {"value": "https://primary.bix.example.com"}
+    assert (
+        Environment.from_terraform(outputs).primary_url
+        == "https://primary.bix.example.com"
+    )
     assert env.primary_subnet_ids == ["subnet-a"]
 
 

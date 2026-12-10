@@ -2,7 +2,8 @@
 
 Reports are the only source of published numbers (docs/PLAN.md), so the JSON
 keeps everything needed to check them: the settings, every phase, the RPO,
-how it was found, and the replica's position at the cut (ADR 0022).
+how it was found, and the replica's position at the cut, from the standby
+(ADR 0022) and from the primary (ADR 0024).
 """
 
 import json
@@ -12,10 +13,12 @@ from pathlib import Path
 from typing import Any
 
 from bix_loadgen.analysis import Phases
-from bix_loadgen.audit import AT_CUT, Audit, DataLoss
+from bix_loadgen.audit import AT_CUT, PRIMARY_LSN, Audit, DataLoss
 
 # 2: the RPO combines the replica's position at the cut with the audit.
-SCHEMA_VERSION = 2
+# 3: the position at the cut comes from the primary's WAL positions when it
+#    can (ADR 0024); rpo.by_method and replication.primary are new.
+SCHEMA_VERSION = 3
 MAX_LISTED_LOST = 200
 
 
@@ -46,6 +49,7 @@ def build_report(
             "method": loss.method,
             "missing_at_cut": loss.missing_at_cut,
             "missing_after_failover": loss.missing_after_failover,
+            "by_method": dict(loss.by_method),
             "window_start_s": _round(window[0]) if window else None,
             "window_end_s": _round(window[1]) if window else None,
             "lost_seqs": [b.seq for b in loss.lost[:MAX_LISTED_LOST]],
@@ -63,8 +67,8 @@ def build_report(
             "unconfirmed_stored": audit.unconfirmed_stored,
         },
         "replication": {
-            k: _round(v) if isinstance(v, float) else v
-            for k, v in asdict(phases.replication).items()
+            **_rounded(asdict(phases.replication)),
+            "primary": _rounded(asdict(phases.primary)),
         },
         "standby_region": phases.standby_region,
     }
@@ -115,12 +119,27 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- **Lost confirmed bookings (RPO):** {rpo['lost_bookings']}",
     ]
     repl = report["replication"]
-    if rpo["method"] == AT_CUT:
-        lines += [
-            f"- Not on the replica at the cut: {rpo['missing_at_cut']}, from a "
-            f"replica probe {_seconds(repl['probe_age_s'])} before T0",
-            f"- Missing after failover: {rpo['missing_after_failover']}",
-        ]
+    primary = repl.get("primary") or {}
+    by_method = rpo.get("by_method") or {rpo["method"]: rpo["missing_at_cut"]}
+    from_primary = by_method.get(PRIMARY_LSN)
+    from_standby = by_method.get(AT_CUT)
+    if rpo["method"] == PRIMARY_LSN:
+        lines.append(
+            f"- Past the replica's flush position at the cut: {from_primary}, "
+            f"from a primary probe {_seconds(primary.get('probe_age_s'))} "
+            "before T0 (the RPO)"
+        )
+    if rpo["method"] in (PRIMARY_LSN, AT_CUT):
+        if from_standby is None:
+            lines.append("- After the replica's replay time at the cut: not measured")
+        else:
+            suffix = " (the RPO)" if rpo["method"] == AT_CUT else " (for comparison)"
+            lines.append(
+                f"- After the replica's replay time at the cut: {from_standby}, "
+                f"from a replica probe {_seconds(repl['probe_age_s'])} before "
+                f"T0{suffix}"
+            )
+        lines.append(f"- Missing after failover: {rpo['missing_after_failover']}")
     else:
         lines.append(
             "- At least this many: no replica position at the cut, so this is "
@@ -135,6 +154,12 @@ def render_markdown(report: dict[str, Any]) -> str:
         listed = ", ".join(str(s) for s in rpo["lost_seqs"])
         more = " (list truncated)" if rpo["lost_seqs_truncated"] else ""
         lines.append(f"- **Lost sequence numbers:** {listed}{more}")
+    if primary.get("flush_lsn_at_t0"):
+        lag = primary.get("lag_bytes_at_t0")
+        lines.append(
+            f"- **Replica flush position at T0:** `{primary['flush_lsn_at_t0']}`, "
+            f"{'unknown' if lag is None else f'{lag:,}'} bytes behind the primary"
+        )
     lines += [
         f"- **Replica lag at T0:** {_seconds(repl['lag_at_t0_s'])}",
         f"- **Replica kept replaying after the cut:** "
@@ -174,6 +199,10 @@ def write_report(report: dict[str, Any], out_dir: Path) -> tuple[Path, Path]:
     json_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     md_path.write_text(render_markdown(report), encoding="utf-8")
     return json_path, md_path
+
+
+def _rounded(values: dict[str, Any]) -> dict[str, Any]:
+    return {k: _round(v) if isinstance(v, float) else v for k, v in values.items()}
 
 
 def _round(value: float | None) -> float | None:

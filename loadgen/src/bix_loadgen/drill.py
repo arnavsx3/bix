@@ -44,6 +44,9 @@ class DrillAborted(RuntimeError):
 class Environment:
     app_url: str
     standby_url: str
+    # The primary region's own name, for the replica's WAL positions as the
+    # primary sees them (ADR 0024).
+    primary_url: str | None
     health_check_id: str | None
     primary_subnet_ids: list[str]
     fault_acl_id: str
@@ -72,6 +75,7 @@ class Environment:
         return cls(
             app_url=value("app_url"),
             standby_url=value("standby_url"),
+            primary_url=value("primary_url"),
             health_check_id=value("health_check_id"),
             primary_subnet_ids=list(value("primary_subnet_ids")),
             fault_acl_id=value("primary_fault_acl_id"),
@@ -129,6 +133,7 @@ async def run_drill(
         client_id=config.drill_id,
         rate=config.rate,
         standby_url=env.standby_url.rstrip("/"),
+        primary_url=env.primary_url.rstrip("/") if env.primary_url else None,
         health_check_id=env.health_check_id,
     )
     stop = asyncio.Event()
@@ -183,7 +188,7 @@ async def run_drill(
         "cut_duration_s": round(result.t0 - result.started_at, 2),
         "failover_workflow": timeline,
     }
-    loss = data_loss(events.events, audit, phases.replication, t0)
+    loss = data_loss(events.events, audit, phases.replication, t0, phases.primary)
     report = build_report(
         drill_id=config.drill_id, meta=meta, phases=phases, audit=audit, loss=loss
     )

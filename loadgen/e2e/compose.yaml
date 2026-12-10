@@ -57,6 +57,10 @@ services:
       <<: *api-env
       BIX_DB_HOST: db-primary
       BIX_REGION: local-primary
+    # The primary's own name, for the replica's WAL positions (ADR 0024).
+    # Disconnecting the container at the cut makes it unreachable here too.
+    ports:
+      - "127.0.0.1:18081:8080"
     depends_on:
       db-primary:
         condition: service_healthy

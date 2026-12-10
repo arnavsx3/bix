@@ -1,15 +1,19 @@
 """Finds the confirmed bookings a failover loses.
 
 A booking is confirmed when the load generator received 200 or 201 for it.
-Two checks find lost bookings (ADR 0022):
+Lost bookings are found at the cut and after failover:
 
-- At the cut: confirmed bookings the primary stored after the replica's last
-  replay time at T0. A real region loss stops replication there, so these
-  are what a real outage would lose.
+- At the cut, from the primary (ADR 0024): confirmed bookings committed
+  past the replica's flush position, as the primary reported it before T0.
+- At the cut, from the standby (ADR 0022): confirmed bookings the primary
+  stored after the replica's last replay time at T0. Used when the primary
+  gave no position, and reported next to it otherwise.
 - After failover: confirmed bookings missing from the promoted database.
-  The drill's cut may not stop replication, so this can find fewer.
+  The drill's cut does not stop replication, so this can find fewer.
 
-The RPO is every booking either check finds.
+A real region loss stops replication at the cut, so the checks at the cut
+are what a real outage would lose. The RPO is every booking the chosen
+check at the cut or the audit finds.
 
 The audit reads through the app (GET /bookings/{client_id}), so it never
 needs database credentials. It should run against the standby's own name, so
@@ -19,13 +23,13 @@ it reads the promoted database even if DNS still points somewhere else.
 import asyncio
 import logging
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import httpx
 
-from bix_loadgen.analysis import Replication, epoch
+from bix_loadgen.analysis import PrimaryView, Replication, epoch
 from bix_loadgen.events import Event, Kind
-from bix_loadgen.generator import REGION_HEADER
+from bix_loadgen.generator import REGION_HEADER, parse_lsn
 
 PAGE_SIZE = 5000
 # The promoted database restarts once shortly after promotion, so a page
@@ -154,21 +158,28 @@ def compare(
     )
 
 
-# How the lost bookings were found.
-AT_CUT = "replica_at_cut"  # both checks
-AUDIT_ONLY = "audit_only"  # no replica position at the cut; a lower bound
+# How the lost bookings were found, in order of preference.
+PRIMARY_LSN = "primary_lsn_at_cut"  # WAL positions from the primary (ADR 0024)
+AT_CUT = "replica_at_cut"  # replay time from the standby (ADR 0022)
+AUDIT_ONLY = "audit_only"  # no position at the cut; a lower bound
 
 
 @dataclass(frozen=True)
 class DataLoss:
     method: str
-    # Every confirmed booking either check finds: the RPO.
+    # Every confirmed booking the method's check at the cut or the audit
+    # finds: the RPO.
     lost: list[LostBooking]
-    # Confirmed bookings the replica did not have at the cut. None with
-    # AUDIT_ONLY.
+    # Confirmed bookings the replica did not have at the cut, by the method.
+    # None with AUDIT_ONLY.
     missing_at_cut: int | None
     # Confirmed bookings missing from the promoted database.
     missing_after_failover: int
+    # What each check at the cut found, or None where it could not run, so
+    # drills with both show how they compare.
+    by_method: dict[str, int | None] = field(
+        default_factory=lambda: {PRIMARY_LSN: None, AT_CUT: None}
+    )
 
     @property
     def lost_count(self) -> int:
@@ -184,14 +195,17 @@ class DataLoss:
 
 
 def data_loss(
-    events: Iterable[Event], audit: Audit, repl: Replication, t0: float
+    events: Iterable[Event],
+    audit: Audit,
+    repl: Replication,
+    t0: float,
+    primary: PrimaryView | None = None,
 ) -> DataLoss:
-    """Combines the check at the cut with the audit after failover.
+    """Combines a check at the cut with the audit after failover.
 
-    A booking is on the replica at the cut when the primary stored it no
-    later than the replica's last replay time. `created_at` is when the
-    booking's transaction started, a few milliseconds before it committed,
-    so a booking whose commit straddles the replay time counts as replicated.
+    Both checks at the cut run when they can. The first that could run, in
+    the order of PRIMARY_LSN then AT_CUT, gives the RPO; the other is kept
+    for comparison.
     """
     confirmed: dict[int, Event] = {}
     for e in events:
@@ -204,23 +218,53 @@ def data_loss(
         ):
             confirmed.setdefault(e.seq, e)
 
+    checks = {
+        PRIMARY_LSN: _past_flush_position(list(confirmed.values()), primary),
+        AT_CUT: _after_replay_time(list(confirmed.values()), repl),
+    }
+    method = next((m for m, found in checks.items() if found is not None), AUDIT_ONLY)
     lost = {b.seq: b for b in audit.lost}
-    baseline = repl.last_replay_at_t0
-    timed = [e for e in confirmed.values() if e.created_at]
-    if baseline is None or not timed or len(timed) < len(confirmed):
-        return DataLoss(
-            method=AUDIT_ONLY,
-            lost=sorted(lost.values(), key=lambda b: b.seq),
-            missing_at_cut=None,
-            missing_after_failover=audit.lost_count,
-        )
-
-    at_cut = [e for e in timed if epoch(e.created_at) > baseline]
-    for e in at_cut:
+    for e in checks.get(method) or []:
         lost.setdefault(e.seq, LostBooking(seq=e.seq, confirmed_s=e.received_at - t0))
     return DataLoss(
-        method=AT_CUT,
+        method=method,
         lost=sorted(lost.values(), key=lambda b: b.seq),
-        missing_at_cut=len(at_cut),
+        missing_at_cut=len(checks[method]) if method != AUDIT_ONLY else None,
         missing_after_failover=audit.lost_count,
+        by_method={
+            m: None if found is None else len(found) for m, found in checks.items()
+        },
     )
+
+
+def _past_flush_position(
+    confirmed: list[Event], primary: PrimaryView | None
+) -> list[Event] | None:
+    """Bookings committed past the replica's flush position at the cut.
+
+    `commit_lsn` is at or past the booking's commit record, so a booking can
+    count as lost when it was not, never the other way round (ADR 0024).
+    None when there is no position, or a booking has no `commit_lsn`.
+    """
+    if primary is None or primary.flush_lsn_at_t0 is None or not confirmed:
+        return None
+    if any(not e.commit_lsn for e in confirmed):
+        return None
+    line = parse_lsn(primary.flush_lsn_at_t0)
+    return [e for e in confirmed if parse_lsn(e.commit_lsn) > line]
+
+
+def _after_replay_time(confirmed: list[Event], repl: Replication) -> list[Event] | None:
+    """Bookings stored after the replica's last replay time at the cut.
+
+    `created_at` is when the booking's transaction started, a few
+    milliseconds before it committed, so a booking whose commit straddles
+    the replay time counts as replicated (ADR 0022). None when there is no
+    replay time, or a booking has no `created_at`.
+    """
+    baseline = repl.last_replay_at_t0
+    if baseline is None or not confirmed:
+        return None
+    if any(not e.created_at for e in confirmed):
+        return None
+    return [e for e in confirmed if epoch(e.created_at) > baseline]

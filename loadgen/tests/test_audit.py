@@ -1,10 +1,13 @@
+from dataclasses import replace
+
 import httpx
 import pytest
 
-from bix_loadgen.analysis import Replication
+from bix_loadgen.analysis import PrimaryView, Replication
 from bix_loadgen.audit import (
     AT_CUT,
     AUDIT_ONLY,
+    PRIMARY_LSN,
     compare,
     data_loss,
     fetch_stored_seqs,
@@ -199,3 +202,67 @@ async def test_fetch_gives_up_after_retry_time():
             retry_for_s=0,
             retry_every_s=0,
         )
+
+
+def with_lsns(events):
+    """Gives each booking before the cut a commit position: seq N at N * 0x100."""
+    return [
+        replace(e, commit_lsn=f"0/{e.seq * 0x100:X}") if e.sent_at < T0 else e
+        for e in events
+    ]
+
+
+def test_data_loss_counts_bookings_past_the_flush_position():
+    events = with_lsns(timed_events())
+    audit = compare(events, {1, 2, 3, 4}, T0, STANDBY)
+    # Flushed up to booking 2's commit: 3 and 4 were not safe.
+    loss = data_loss(events, audit, repl(T0 - 2.5), T0, PrimaryView("0/200"))
+    assert loss.method == PRIMARY_LSN
+    assert [b.seq for b in loss.lost] == [3, 4]
+    assert loss.missing_at_cut == 2
+    # The replay time check ran too, and is kept for comparison only.
+    assert loss.by_method == {PRIMARY_LSN: 2, AT_CUT: 3}
+
+
+def test_data_loss_commit_at_the_flush_position_is_safe():
+    events = with_lsns(timed_events())
+    audit = compare(events, {1, 2, 3, 4}, T0, STANDBY)
+    loss = data_loss(events, audit, repl(None), T0, PrimaryView("0/400"))
+    assert loss.method == PRIMARY_LSN
+    assert loss.lost == []
+    assert loss.by_method == {PRIMARY_LSN: 0, AT_CUT: None}
+
+
+def test_data_loss_primary_check_includes_the_audit():
+    events = with_lsns(timed_events())
+    audit = compare(events, {2, 3}, T0, STANDBY)
+    loss = data_loss(events, audit, repl(None), T0, PrimaryView("0/300"))
+    # 4 was past the flush position; 1 and 4 are missing after failover.
+    assert [b.seq for b in loss.lost] == [1, 4]
+    assert loss.missing_at_cut == 1
+    assert loss.missing_after_failover == 2
+
+
+def test_data_loss_lsn_compares_as_numbers_not_text():
+    events = [replace(booking(1, T0 - 1), commit_lsn="0/A00")]
+    audit = compare(events, {1}, T0, STANDBY)
+    # As text "0/A00" sorts before "0/FF", but 0xA00 is past 0xFF.
+    loss = data_loss(events, audit, repl(None), T0, PrimaryView("0/FF"))
+    assert loss.missing_at_cut == 1
+
+
+def test_data_loss_falls_back_without_commit_positions():
+    events = timed_events()
+    audit = compare(events, {1, 2, 3, 4}, T0, STANDBY)
+    loss = data_loss(events, audit, repl(T0 - 2.0), T0, PrimaryView("0/200"))
+    assert loss.method == AT_CUT
+    assert loss.by_method == {PRIMARY_LSN: None, AT_CUT: 2}
+
+
+def test_data_loss_falls_back_without_a_flush_position():
+    events = with_lsns(timed_events())
+    audit = compare(events, {1, 2, 3, 4}, T0, STANDBY)
+    loss = data_loss(events, audit, repl(None), T0, PrimaryView())
+    assert loss.method == AUDIT_ONLY
+    assert loss.missing_at_cut is None
+    assert loss.by_method == {PRIMARY_LSN: None, AT_CUT: None}

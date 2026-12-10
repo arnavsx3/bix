@@ -22,6 +22,7 @@ def report(
     lost=2,
     method="replica_at_cut",
     cost=None,
+    by_method=None,
 ):
     meta = {
         "settings": {
@@ -32,8 +33,11 @@ def report(
     }
     if cost is not None:
         meta["standby_cost"] = {"standby_monthly_usd": cost}
+    rpo = {"lost_bookings": lost, "method": method}
+    if by_method is not None:
+        rpo["by_method"] = by_method
     return {
-        "schema_version": 2,
+        "schema_version": 2 if by_method is None else 3,
         "drill_id": drill_id,
         "meta": meta,
         "rto": {
@@ -43,7 +47,7 @@ def report(
             "write_recovery_s": total,
             "total_s": total,
         },
-        "rpo": {"lost_bookings": lost, "method": method},
+        "rpo": rpo,
         "requests": {"failed_bookings": 1000},
     }
 
@@ -57,6 +61,23 @@ def reports_dir(tmp_path):
         report("a2", total=320, cost=80.5),
         report("a3", total=None),
         report("b1", mode="pilot", total=500, lost=5, method="audit_only"),
+        # Schema 3, from the primary's WAL positions (ADR 0024).
+        report(
+            "b2",
+            mode="pilot",
+            total=400,
+            lost=1,
+            method="primary_lsn_at_cut",
+            by_method={"primary_lsn_at_cut": 1, "replica_at_cut": None},
+        ),
+        report(
+            "c1",
+            interval=10,
+            total=100,
+            lost=1,
+            method="primary_lsn_at_cut",
+            by_method={"primary_lsn_at_cut": 1, "replica_at_cut": 2},
+        ),
     ]:
         (d / f"2026-12-10-{r['drill_id']}.json").write_text(json.dumps(r))
     (d / "2026-12-10-a1.md").write_text("ignored")
@@ -71,8 +92,33 @@ def test_groups_and_medians(reports_dir):
     assert warm["recovered"] == 2
     total = warm["phases"]["write_recovery_s"]
     assert (total.median, total.low, total.high, total.n) == (310, 300, 320, 2)
-    assert groups["pilot, 30 s x 3"]["audit_only"] is True
+    pilot = groups["pilot, 30 s x 3"]
+    assert pilot["drills"] == 2
+    assert pilot["audit_only"] is True
+    assert pilot["methods"] == ["primary_lsn_at_cut", "audit_only"]
     assert warm["audit_only"] is False
+    assert warm["methods"] == ["replica_at_cut"]
+
+
+def test_reads_schema_2_and_3(reports_dir):
+    versions = {r["schema_version"] for r in summarize.load_reports(reports_dir)}
+    assert versions == {2, 3}
+
+
+def test_method_comparison(reports_dir):
+    rows = summarize.method_comparison(summarize.load_reports(reports_dir))
+    # Only c1 ran both checks: b2 is pilot light, the others are schema 2.
+    assert [r["file"] for r in rows] == ["2026-12-10-c1.json"]
+    md = summarize.render_markdown({}, None, rows)
+    assert "No drill reports yet" in md
+    md = summarize.render_markdown(
+        summarize.summarise(summarize.load_reports(reports_dir)), None, rows
+    )
+    assert "## RPO methods compared" in md
+    assert (
+        "| [2026-12-10-c1.json](../../reports/drills/2026-12-10-c1.json) | "
+        "warm, 10 s x 3 | 1 | 2 |" in md
+    )
 
 
 def test_markdown(reports_dir):
@@ -81,7 +127,9 @@ def test_markdown(reports_dir):
     )
     assert "| warm, 30 s x 3 | 3 (1 did not recover) |" in md
     assert "310.0 (300.0-320.0)" in md
-    assert "5 (5-5) (at least) | 1000 (1000-1000) | n/a |" in md
+    assert "3 (1-5) (at least) | WAL position, audit only | 1000 (1000-1000) |" in md
+    assert "| 2 (2-2) | replay time | 1000 (1000-1000) | 80.50" in md
+    assert "RPO methods compared" not in md
     assert "| 80.50 (80.50-80.50) |" in md
     assert "[2026-12-10-a1.json](../../reports/drills/2026-12-10-a1.json)" in md
 
@@ -105,7 +153,7 @@ def test_boot_reports_have_their_own_table(reports_dir):
         boot_report("c1", "configure", [300.0, 320.0, 340.0]),
     ]
     summary = summarize.summarise(drills + boots)
-    assert sum(s["drills"] for s in summary.values()) == 4
+    assert sum(s["drills"] for s in summary.values()) == 6
     boot = summarize.summarise_boot(drills + boots)
     assert list(boot) == ["baked", "configure"]
     md = summarize.render_markdown(summary, boot)

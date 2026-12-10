@@ -11,7 +11,8 @@ the deny-all network ACL (ADR 0002).
 | write recovery | first confirmed booking served by the standby (total RTO)|
 
 Only requests sent after T0 through the main name count. Probes sent
-straight to the standby's own name are used only for the replication check.
+straight to the standby's or the primary's own name are used only for the
+replication checks.
 """
 
 from collections.abc import Iterable
@@ -19,6 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from bix_loadgen.events import Event, Kind, Target
+from bix_loadgen.generator import parse_lsn
 
 
 @dataclass(frozen=True)
@@ -46,6 +48,28 @@ class Replication:
 
 
 @dataclass(frozen=True)
+class PrimaryView:
+    """Where the replica was at the cut, as the primary reported it (ADR 0024).
+
+    From the primary probes answered before T0. Positions are LSNs in
+    PostgreSQL's text form.
+    """
+
+    # Highest flush position of the replica in any answer received before
+    # T0. Every answer was produced before T0, so the replica had at least
+    # this much at the cut. Bookings committed past it are lost.
+    flush_lsn_at_t0: str | None = None
+    # The primary's own WAL position in the same answer.
+    wal_lsn_at_t0: str | None = None
+    # Bytes of WAL the replica had not flushed, in that answer.
+    lag_bytes_at_t0: int | None = None
+    # Seconds between that answer and T0. The replica may have flushed more
+    # in this gap, so it limits the RPO's precision.
+    probe_age_s: float | None = None
+    replica_count: int | None = None
+
+
+@dataclass(frozen=True)
 class Phases:
     t0: float
     standby_region: str
@@ -57,6 +81,7 @@ class Phases:
     failed_bookings: int
     skipped_bookings: int
     replication: Replication
+    primary: PrimaryView = PrimaryView()
 
     @property
     def total_rto_s(self) -> float | None:
@@ -105,6 +130,38 @@ def measure(events: Iterable[Event], t0: float, standby_region: str) -> Phases:
         failed_bookings=sum(1 for e in in_window if not e.confirmed),
         skipped_bookings=sum(1 for e in after if e.kind is Kind.SKIPPED),
         replication=replication(events, t0),
+        primary=primary_view(events, t0),
+    )
+
+
+def primary_view(events: Iterable[Event], t0: float) -> PrimaryView:
+    answers = [
+        e
+        for e in events
+        if e.kind is Kind.STATUS
+        and e.target is Target.PRIMARY
+        and e.ok
+        and e.db_writable is True
+        and e.received_at is not None
+        and e.received_at <= t0
+        and e.replica_flush_lsn
+    ]
+    if not answers:
+        return PrimaryView()
+    # Probes run concurrently, so the newest answer may not hold the newest
+    # position. The flush position only moves forward, so take the highest.
+    best = max(answers, key=lambda e: (parse_lsn(e.replica_flush_lsn), e.received_at))
+    lag = (
+        max(0, parse_lsn(best.wal_lsn) - parse_lsn(best.replica_flush_lsn))
+        if best.wal_lsn
+        else None
+    )
+    return PrimaryView(
+        flush_lsn_at_t0=best.replica_flush_lsn,
+        wal_lsn_at_t0=best.wal_lsn,
+        lag_bytes_at_t0=lag,
+        probe_age_s=t0 - best.received_at,
+        replica_count=best.replica_count,
     )
 
 

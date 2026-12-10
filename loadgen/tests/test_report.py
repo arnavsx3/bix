@@ -1,7 +1,15 @@
 import json
+from dataclasses import replace
 
-from bix_loadgen.analysis import Phases, Replication
-from bix_loadgen.audit import AT_CUT, AUDIT_ONLY, Audit, DataLoss, LostBooking
+from bix_loadgen.analysis import Phases, PrimaryView, Replication
+from bix_loadgen.audit import (
+    AT_CUT,
+    AUDIT_ONLY,
+    PRIMARY_LSN,
+    Audit,
+    DataLoss,
+    LostBooking,
+)
 from bix_loadgen.report import (
     SCHEMA_VERSION,
     build_report,
@@ -45,12 +53,34 @@ def audit(lost=LOST):
     )
 
 
-def loss(lost=LOST, method=AT_CUT):
+def loss(lost=LOST, method=AT_CUT, by_method=None):
+    found = len(lost) if method != AUDIT_ONLY else None
     return DataLoss(
         method=method,
         lost=list(lost),
-        missing_at_cut=len(lost) if method == AT_CUT else None,
+        missing_at_cut=found,
         missing_after_failover=1,
+        by_method=by_method
+        or {m: found if m == method else None for m in (PRIMARY_LSN, AT_CUT)},
+    )
+
+
+PRIMARY_VIEW = PrimaryView(
+    flush_lsn_at_t0="1/A0",
+    wal_lsn_at_t0="1/12A0",
+    lag_bytes_at_t0=0x1200,
+    probe_age_s=0.123,
+    replica_count=1,
+)
+
+
+def primary_report(by_method):
+    return build_report(
+        drill_id="d1",
+        meta=META,
+        phases=replace(phases(), primary=PRIMARY_VIEW),
+        audit=audit(),
+        loss=loss(method=PRIMARY_LSN, by_method=by_method),
     )
 
 
@@ -73,6 +103,7 @@ def test_report_fields():
         "method": "replica_at_cut",
         "missing_at_cut": 2,
         "missing_after_failover": 1,
+        "by_method": {"primary_lsn_at_cut": None, "replica_at_cut": 2},
         "window_start_s": -1.5,
         "window_end_s": -0.4,
         "lost_seqs": [41, 42],
@@ -80,7 +111,58 @@ def test_report_fields():
     }
     assert report["replication"]["lag_at_t0_s"] == 1.2
     assert report["replication"]["probe_age_s"] == 0.18
+    assert report["replication"]["primary"] == {
+        "flush_lsn_at_t0": None,
+        "wal_lsn_at_t0": None,
+        "lag_bytes_at_t0": None,
+        "probe_age_s": None,
+        "replica_count": None,
+    }
     json.dumps(report)  # must serialise
+
+
+def test_report_fields_from_the_primary():
+    report = primary_report({PRIMARY_LSN: 2, AT_CUT: 3})
+    assert report["schema_version"] == 3
+    assert report["rpo"]["method"] == "primary_lsn_at_cut"
+    assert report["rpo"]["by_method"] == {
+        "primary_lsn_at_cut": 2,
+        "replica_at_cut": 3,
+    }
+    assert report["replication"]["primary"]["flush_lsn_at_t0"] == "1/A0"
+    assert report["replication"]["primary"]["probe_age_s"] == 0.12
+
+
+def test_markdown_from_the_primary():
+    md = render_markdown(primary_report({PRIMARY_LSN: 2, AT_CUT: 3}))
+    assert (
+        "- Past the replica's flush position at the cut: 2, from a primary probe "
+        "0.1 s before T0 (the RPO)\n" in md
+    )
+    assert (
+        "- After the replica's replay time at the cut: 3, from a replica probe "
+        "0.2 s before T0 (for comparison)\n" in md
+    )
+    assert "- Missing after failover: 1\n" in md
+    assert "**Replica flush position at T0:** `1/A0`, 4,608 bytes behind" in md
+
+
+def test_markdown_from_the_primary_without_the_standby_check():
+    # Pilot light: no standby app server to ask before the cut.
+    md = render_markdown(primary_report({PRIMARY_LSN: 2, AT_CUT: None}))
+    assert "- After the replica's replay time at the cut: not measured\n" in md
+
+
+def test_markdown_schema_2_report():
+    """Reports already merged have no by_method or primary view."""
+    report = build_report(
+        drill_id="d1", meta=META, phases=phases(), audit=audit(), loss=loss()
+    )
+    del report["rpo"]["by_method"]
+    del report["replication"]["primary"]
+    md = render_markdown(report)
+    assert "- After the replica's replay time at the cut: 2, from a replica" in md
+    assert "flush position" not in md
 
 
 def test_markdown_audit_only():
@@ -94,7 +176,7 @@ def test_markdown_audit_only():
     assert report["rpo"]["missing_at_cut"] is None
     md = render_markdown(report)
     assert "- At least this many: no replica position at the cut" in md
-    assert "Not on the replica at the cut" not in md
+    assert "at the cut:" not in md
 
 
 def test_markdown():
@@ -106,7 +188,11 @@ def test_markdown():
     assert md.startswith("# Drill d1")
     assert "| **Total RTO** | **300.0** |" in md
     assert "- **Lost confirmed bookings (RPO):** 2\n" in md
-    assert "- Not on the replica at the cut: 2, from a replica probe 0.2 s" in md
+    assert (
+        "- After the replica's replay time at the cut: 2, from a replica probe "
+        "0.2 s before T0 (the RPO)\n" in md
+    )
+    assert "Past the replica's flush position" not in md
     assert "- Missing after failover: 1\n" in md
     assert "41, 42" in md
     assert "| standby_mode | warm |" in md
