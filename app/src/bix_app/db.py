@@ -64,6 +64,20 @@ _LIST_SEQS = """
 SELECT seq FROM bookings WHERE client_id = %s AND seq > %s ORDER BY seq LIMIT %s
 """
 
+# WAL position after a booking commits, on the same connection. The insert
+# position is past the end of every record already inserted, including the
+# booking's commit record, even when commits are asynchronous (ADR 0024).
+_WAL_INSERT_LSN = "SELECT pg_current_wal_insert_lsn()::text"
+
+# What each replica has confirmed it received (written, flushed) and
+# replayed, as the primary sees it. Without pg_monitor or superuser, the
+# positions are NULL.
+_REPLICAS = """
+SELECT application_name, state, sent_lsn::text, write_lsn::text,
+       flush_lsn::text, replay_lsn::text
+FROM pg_stat_replication ORDER BY pid
+"""
+
 # Errors that mean "the database cannot be reached right now".
 _UNAVAILABLE = (PoolTimeout, psycopg.OperationalError)
 
@@ -77,12 +91,31 @@ class DatabaseReadOnly(Exception):
 
 
 @dataclass(frozen=True)
+class ReplicaPosition:
+    """One streaming replica, as the primary's pg_stat_replication shows it.
+
+    Positions are LSNs in PostgreSQL's text form, for example "0/3000148".
+    """
+
+    application_name: str | None
+    state: str | None
+    sent_lsn: str | None
+    write_lsn: str | None
+    flush_lsn: str | None
+    replay_lsn: str | None
+
+
+@dataclass(frozen=True)
 class DbState:
     reachable: bool
     in_recovery: bool | None = None
     read_only: bool | None = None
     # Last transaction replayed from the primary. Only set on a replica.
     last_replay_at: datetime | None = None
+    # Only filled by state(replication=True), and only on a primary: its
+    # current WAL write position, and where each replica is.
+    wal_lsn: str | None = None
+    replicas: tuple[ReplicaPosition, ...] | None = None
 
     @property
     def writable(self) -> bool:
@@ -97,6 +130,10 @@ class Booking:
     payload: str | None
     region: str
     created_at: datetime
+    # WAL position on the storing database just after this request's
+    # transaction committed: at or past the booking's commit record. None
+    # when the booking was read, not written, by the request.
+    commit_lsn: str | None = None
 
 
 class Database:
@@ -122,7 +159,11 @@ class Database:
     def close(self) -> None:
         self._pool.close()
 
-    def state(self) -> DbState:
+    def state(self, *, replication: bool = False) -> DbState:
+        """The database's role. With `replication`, a primary also reports
+        its WAL position and its replicas' positions (ADR 0024)."""
+        wal_lsn = None
+        replicas = None
         try:
             with self._pool.connection() as conn:
                 row = conn.execute(
@@ -130,12 +171,25 @@ class Database:
                     "current_setting('transaction_read_only') = 'on', "
                     "pg_last_xact_replay_timestamp()"
                 ).fetchone()
+                if row is None:
+                    raise RuntimeError("state query returned no row")
+                if replication and not row[0]:
+                    # Replicas first, so the primary's position, read after
+                    # theirs, is never behind them.
+                    replicas = tuple(
+                        ReplicaPosition(*r) for r in conn.execute(_REPLICAS).fetchall()
+                    )
+                    lsn = conn.execute("SELECT pg_current_wal_lsn()::text").fetchone()
+                    wal_lsn = lsn[0] if lsn else None
         except _UNAVAILABLE:
             return DbState(reachable=False)
-        if row is None:
-            raise RuntimeError("state query returned no row")
         return DbState(
-            reachable=True, in_recovery=row[0], read_only=row[1], last_replay_at=row[2]
+            reachable=True,
+            in_recovery=row[0],
+            read_only=row[1],
+            last_replay_at=row[2],
+            wal_lsn=wal_lsn,
+            replicas=replicas,
         )
 
     def ensure_schema(self) -> bool:
@@ -187,24 +241,32 @@ class Database:
 
         Retrying the same (client_id, seq) returns the stored booking, so a
         client that lost the response can retry safely.
+
+        The booking carries the WAL position read after the commit. If that
+        read fails, the booking is stored but the request still fails, so a
+        client never gets a confirmation without a position.
         """
         self.ensure_schema()
         try:
-            with self._pool.connection() as conn, conn.transaction():
-                cur = conn.cursor(row_factory=dict_row)
-                row = cur.execute(
-                    _INSERT_BOOKING, (client_id, seq, payload, self._settings.region)
-                ).fetchone()
-                created = row is not None
-                if row is None:
-                    row = cur.execute(_SELECT_BOOKING, (client_id, seq)).fetchone()
+            with self._pool.connection() as conn:
+                with conn.transaction():
+                    cur = conn.cursor(row_factory=dict_row)
+                    row = cur.execute(
+                        _INSERT_BOOKING,
+                        (client_id, seq, payload, self._settings.region),
+                    ).fetchone()
+                    created = row is not None
+                    if row is None:
+                        row = cur.execute(_SELECT_BOOKING, (client_id, seq)).fetchone()
+                # After the commit, so the position covers the commit record.
+                lsn = conn.execute(_WAL_INSERT_LSN).fetchone()
         except errors.ReadOnlySqlTransaction as exc:
             raise DatabaseReadOnly(str(exc)) from exc
         except _UNAVAILABLE as exc:
             raise DatabaseUnavailable(str(exc)) from exc
         if row is None:
             raise RuntimeError(f"booking {client_id}/{seq} vanished during insert")
-        return Booking(**row), created
+        return Booking(**row, commit_lsn=lsn[0] if lsn else None), created
 
     def get_booking(self, client_id: str, seq: int) -> Booking | None:
         try:

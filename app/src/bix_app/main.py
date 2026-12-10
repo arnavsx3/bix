@@ -4,7 +4,8 @@ Endpoints:
 
 - GET  /healthz                    process is up (ALB target health)
 - GET  /readyz                     database reachable and writable (Route 53)
-- GET  /status                     region, instance and database role
+- GET  /status                     region, instance and database role; on a
+                                   primary, its replicas' WAL positions
 - POST /bookings                   create a booking, idempotent on (client_id, seq)
 - GET  /bookings/{client_id}/{seq} read one booking
 - GET  /bookings/{client_id}       stored sequence numbers, paged, for the audit
@@ -16,6 +17,7 @@ which region answered even when the request failed.
 import logging
 import threading
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated
 
@@ -48,6 +50,9 @@ class BookingOut(BaseModel):
     # Region whose database first stored the booking.
     region: str
     created_at: datetime
+    # WAL position just after the commit, at or past the booking's commit
+    # record. Only on POST /bookings (ADR 0024).
+    commit_lsn: str | None = None
     # Region that answered this request.
     served_by: str
     created: bool | None = None
@@ -127,7 +132,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/status")
     def status():
-        state = db.state()
+        state = db.state(replication=True)
         return {
             "region": settings.region,
             "instance_id": settings.instance_id,
@@ -138,6 +143,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "read_only": state.read_only,
                 "writable": state.writable,
                 "last_replay_at": state.last_replay_at,
+                # Primary only (ADR 0024).
+                "wal_lsn": state.wal_lsn,
+                "replicas": (
+                    None
+                    if state.replicas is None
+                    else [asdict(r) for r in state.replicas]
+                ),
             },
         }
 
