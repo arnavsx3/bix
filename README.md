@@ -131,6 +131,9 @@ gh workflow run game-day-queue.yml -f drills="pilot:30:3 warm:10:1"
 
 ## Repository
 
+New to the project? **[Start here](docs/README.md)** for the key terms, a
+reading order and a map of the code.
+
 | Path | What is there |
 |---|---|
 | [`app/`](app/) | FastAPI booking API |
