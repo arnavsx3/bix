@@ -6,6 +6,9 @@ The fake moves through the stages of a failover when told to:
 - cut: every request fails to connect, as after the network ACL swap.
 - standby_read_only: the standby answers; reads work, writes get 503.
 - standby: the standby's database is promoted; writes work again.
+
+Requests to standby.test always reach the standby. Requests to primary.test
+reach the primary only in the first stage.
 """
 
 import json
@@ -16,6 +19,10 @@ PRIMARY = "us-east-1"
 STANDBY = "us-west-1"
 
 
+def lsn(value: int) -> str:
+    return f"{value >> 32:X}/{value & 0xFFFFFFFF:X}"
+
+
 class FakeApp:
     def __init__(self) -> None:
         self.stage = "primary"
@@ -23,42 +30,59 @@ class FakeApp:
         self.replay_at = "2026-12-08T10:00:00+00:00"
         # The database time the fake stores new bookings at.
         self.created_at = "2026-12-08T10:00:00+00:00"
+        # The primary's WAL position, which every new booking moves on, and
+        # how far the replica's flush position is behind it.
+        self.wal = 0x1_0000_0000
+        self.replica_lag_bytes = 0
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handle)
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         standby_host = request.url.host == "standby.test"
-        if self.stage == "cut" and not standby_host:
+        primary_host = request.url.host == "primary.test"
+        # The primary region stays cut once the drill has cut it.
+        cut = self.stage == "cut" or (primary_host and self.stage != "primary")
+        if cut and not standby_host:
             raise httpx.ConnectError("cut", request=request)
         region = (
             STANDBY if standby_host or self.stage.startswith("standby") else PRIMARY
         )
         writable = region == PRIMARY or self.stage == "standby"
         path = request.url.path
-
         if path == "/status":
-            return self._json(
-                200,
-                region,
-                {
-                    "region": region,
-                    "db": {
-                        "writable": writable,
-                        "last_replay_at": None if writable else self.replay_at,
-                    },
-                },
-            )
+            db = {
+                "writable": writable,
+                "last_replay_at": None if writable else self.replay_at,
+            }
+            if region == PRIMARY:
+                flushed = lsn(self.wal - self.replica_lag_bytes)
+                db["wal_lsn"] = lsn(self.wal)
+                db["replicas"] = [
+                    {
+                        "application_name": "standby",
+                        "state": "streaming",
+                        "flush_lsn": flushed,
+                        "replay_lsn": flushed,
+                    }
+                ]
+            return self._json(200, region, {"region": region, "db": db})
         if request.method == "POST" and path == "/bookings":
             if not writable:
                 return self._json(503, region, {"error": "read_only"})
             body = json.loads(request.content)
             created = body["seq"] not in self.stored
             self.stored.setdefault(body["seq"], region)
+            if created:
+                self.wal += 0x100
             return self._json(
                 201 if created else 200,
                 region,
-                {"seq": body["seq"], "created_at": self.created_at},
+                {
+                    "seq": body["seq"],
+                    "created_at": self.created_at,
+                    "commit_lsn": lsn(self.wal),
+                },
             )
         if request.method == "GET" and path.startswith("/bookings/"):
             parts = path.split("/")

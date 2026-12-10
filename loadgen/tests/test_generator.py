@@ -4,7 +4,14 @@ import httpx
 import pytest
 
 from bix_loadgen.events import EventLog, Kind, Target, read_events
-from bix_loadgen.generator import CANARY_SEQ, LoadGenerator, Settings, healthy_fraction
+from bix_loadgen.generator import (
+    CANARY_SEQ,
+    LoadGenerator,
+    Settings,
+    healthy_fraction,
+    parse_lsn,
+    replica_positions,
+)
 from tests.fakes import PRIMARY, STANDBY, FakeApp
 
 pytestmark = pytest.mark.anyio
@@ -16,6 +23,7 @@ def settings(**overrides) -> Settings:
         client_id="drill-1",
         rate=50,
         standby_url="http://standby.test",
+        primary_url="http://primary.test",
         probe_interval=0.05,
         replica_probe_interval=0.05,
         timeout=0.5,
@@ -49,8 +57,73 @@ async def test_canary_and_sequenced_bookings(tmp_path):
     assert len(seqs) >= 10
     assert all(e.confirmed and e.served_by == PRIMARY for e in bookings)
     assert all(e.created_at == app.created_at for e in bookings)
-    # Every event made it to the file, with the database time.
+    lsns = [parse_lsn(e.commit_lsn) for e in bookings]
+    assert len(set(lsns)) == len(lsns)
+    # Every event made it to the file, with the database time and position.
     assert read_events(path) == events.events
+
+
+async def test_primary_probe_records_the_replica_position():
+    app = FakeApp()
+    app.replica_lag_bytes = 0x200
+    events = EventLog()
+    async with LoadGenerator(settings(), events, transport=app.transport()) as gen:
+        await gen.write_canary()
+        await run_for(gen, 0.2)
+        app.stage = "cut"
+        await run_for(gen, 0.1)
+
+    primary = [
+        e for e in events.events if e.kind is Kind.STATUS and e.target is Target.PRIMARY
+    ]
+    answered = [e for e in primary if e.ok]
+    assert answered
+    for e in answered:
+        assert e.replica_count == 1
+        assert parse_lsn(e.wal_lsn) - parse_lsn(e.replica_flush_lsn) == 0x200
+        assert e.replica_replay_lsn == e.replica_flush_lsn
+    assert any(e.error == "ConnectError" for e in primary)
+
+
+def test_replica_positions_takes_the_lowest():
+    replicas = [
+        {"flush_lsn": "1/A0", "replay_lsn": "1/90"},
+        {"flush_lsn": "0/FFFFFFFF", "replay_lsn": "1/10"},
+    ]
+    assert replica_positions(replicas) == {
+        "replica_count": 2,
+        "replica_flush_lsn": "0/FFFFFFFF",
+        "replica_replay_lsn": "1/10",
+    }
+
+
+@pytest.mark.parametrize(
+    "replicas",
+    [
+        [],
+        [{"flush_lsn": None, "replay_lsn": None}],
+        [{"flush_lsn": "1/A0", "replay_lsn": "1/A0"}, {"flush_lsn": None}],
+        [{"flush_lsn": "garbage", "replay_lsn": "1/A0"}],
+    ],
+)
+def test_replica_positions_unknown(replicas):
+    positions = replica_positions(replicas)
+    assert positions["replica_count"] == len(replicas)
+    assert positions["replica_flush_lsn"] is None
+
+
+def test_replica_positions_from_a_replica():
+    # A replica's /status has no replicas field.
+    assert replica_positions(None) == {}
+
+
+def test_parse_lsn():
+    assert parse_lsn("0/0") == 0
+    assert parse_lsn("0/3000148") == 0x3000148
+    assert parse_lsn("1/0") == 1 << 32
+    assert parse_lsn("16/B374D848") == (0x16 << 32) | 0xB374D848
+    with pytest.raises(ValueError):
+        parse_lsn("3000148")
 
 
 async def test_records_each_failover_stage():

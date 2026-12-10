@@ -7,10 +7,12 @@ see. Every request is recorded as an event (see events.py).
   confirmed only when the app answers 200 or 201. Failed bookings are not
   retried, because a retry would blur when the app recovered.
 - A read probe every second, for a canary booking written before the drill.
-- A status probe every second through the main name, and one every quarter
-  second through the standby's own name if given, which records the
-  replica's last replay time. The RPO is read from the last of these before
-  the cut, so a shorter interval makes it more precise.
+- A status probe every second through the main name. If given, one every
+  quarter second through the standby's own name, which records the
+  replica's last replay time (ADR 0022), and one every quarter second
+  through the primary's own name, which records the replica's WAL positions
+  as the primary sees them (ADR 0024). The RPO is read from the last of
+  these before the cut, so a shorter interval makes it more precise.
 - The Route 53 health check status every few seconds, if a health check ID is
   given.
 
@@ -45,6 +47,7 @@ class Settings:
     client_id: str
     rate: float = 5.0
     standby_url: str | None = None
+    primary_url: str | None = None
     health_check_id: str | None = None
     timeout: float = 2.0
     probe_interval: float = 1.0
@@ -150,7 +153,11 @@ class LoadGenerator:
             seq=seq,
         )
         if event.confirmed and isinstance(body, dict):
-            event = replace(event, created_at=body.get("created_at"))
+            event = replace(
+                event,
+                created_at=body.get("created_at"),
+                commit_lsn=body.get("commit_lsn"),
+            )
         self.log.add(event)
         return event
 
@@ -165,7 +172,11 @@ class LoadGenerator:
         return event
 
     async def status_probe(self, target: Target) -> Event:
-        base = self.settings.url if target is Target.MAIN else self.settings.standby_url
+        base = {
+            Target.MAIN: self.settings.url,
+            Target.STANDBY: self.settings.standby_url,
+            Target.PRIMARY: self.settings.primary_url,
+        }[target]
         event, body = await self._request(Kind.STATUS, "GET", f"{base}/status", target)
         if isinstance(body, dict) and isinstance(body.get("db"), dict):
             db = body["db"]
@@ -173,6 +184,8 @@ class LoadGenerator:
                 event,
                 db_writable=db.get("writable"),
                 last_replay_at=db.get("last_replay_at"),
+                wal_lsn=db.get("wal_lsn"),
+                **replica_positions(db.get("replicas")),
             )
         self.log.add(event)
         return event
@@ -227,14 +240,18 @@ class LoadGenerator:
                 lambda: self.status_probe(Target.MAIN),
             ),
         ]
-        if self.settings.standby_url:
-            loops.append(
-                self._every(
-                    self.settings.replica_probe_interval,
-                    stop,
-                    lambda: self.status_probe(Target.STANDBY),
+        for url, target in (
+            (self.settings.standby_url, Target.STANDBY),
+            (self.settings.primary_url, Target.PRIMARY),
+        ):
+            if url:
+                loops.append(
+                    self._every(
+                        self.settings.replica_probe_interval,
+                        stop,
+                        lambda target=target: self.status_probe(target),
+                    )
                 )
-            )
         if self.settings.health_check_id and self._route53 is not None:
             loops.append(
                 self._every(self.settings.route53_interval, stop, self.route53_sample)
@@ -270,6 +287,40 @@ class LoadGenerator:
             self.log.add(Event(kind=Kind.SKIPPED, sent_at=self._clock(), seq=seq))
             return
         await self.book(seq)
+
+
+def replica_positions(replicas: Any) -> dict[str, Any]:
+    """The lowest flush and replay positions among a primary's replicas.
+
+    The lowest, because each replica holds at least that much, so it is
+    safe whichever one is promoted. A position is None if any replica's is
+    unknown, for example when the database user may not see them.
+    """
+    if not isinstance(replicas, list):
+        return {}
+
+    def lowest(key: str) -> str | None:
+        values = [r.get(key) if isinstance(r, dict) else None for r in replicas]
+        if not values or any(not isinstance(v, str) for v in values):
+            return None
+        try:
+            return min(values, key=parse_lsn)
+        except ValueError:
+            return None
+
+    return {
+        "replica_count": len(replicas),
+        "replica_flush_lsn": lowest("flush_lsn"),
+        "replica_replay_lsn": lowest("replay_lsn"),
+    }
+
+
+def parse_lsn(text: str) -> int:
+    """A PostgreSQL LSN, "X/Y" with both halves in hex, as an integer."""
+    high, sep, low = text.partition("/")
+    if not sep:
+        raise ValueError(f"not an LSN: {text!r}")
+    return (int(high, 16) << 32) | int(low, 16)
 
 
 def healthy_fraction(observations: list[dict]) -> float | None:

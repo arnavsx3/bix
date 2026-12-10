@@ -29,6 +29,7 @@ class Kind(StrEnum):
 class Target(StrEnum):
     MAIN = "main"  # the public name that Route 53 fails over
     STANDBY = "standby"  # the standby region's own name, bypassing DNS failover
+    PRIMARY = "primary"  # the primary region's own name, for its WAL positions
 
 
 @dataclass(frozen=True)
@@ -47,9 +48,20 @@ class Event:
     # clock. Compared with the replica's last replay time, which is on the
     # same clock, to tell whether the replica had the booking at the cut.
     created_at: str | None = None
+    # WAL position on the primary just after the booking committed, at or
+    # past its commit record (ADR 0024). Compared with the replica's flush
+    # position that the primary reported at the cut.
+    commit_lsn: str | None = None
     # Status probes
     db_writable: bool | None = None
     last_replay_at: str | None = None
+    # Status probes answered by a primary (ADR 0024): its WAL position, how
+    # many replicas it streams to, and the lowest flush and replay positions
+    # among them. The positions are None if any replica's is unknown.
+    wal_lsn: str | None = None
+    replica_count: int | None = None
+    replica_flush_lsn: str | None = None
+    replica_replay_lsn: str | None = None
     # Route 53 samples
     healthy: bool | None = None
     healthy_fraction: float | None = None
