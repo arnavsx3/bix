@@ -96,7 +96,57 @@ def test_cut_verifies_the_result(ec2):
         "describe_network_acls", acls(["subnet-b"], ["subnet-a"]), DESCRIBE
     )
     with pytest.raises(CutError, match="not on the fault ACL"):
-        cut(client, SUBNETS, FAULT_ACL, parallel=False)
+        cut(client, SUBNETS, FAULT_ACL, parallel=False, verify_for_s=0)
+
+
+def test_cut_reads_again_while_describe_is_stale(ec2):
+    """EC2's describe calls are eventually consistent: run 48510274006 read
+    the old ACL for half the subnets straight after moving them."""
+    client, stub = ec2
+    stub.add_response("describe_network_acls", acls(SUBNETS, []), DESCRIBE)
+    replace(stub, "subnet-a", "new-a")
+    replace(stub, "subnet-b", "new-b")
+    stub.add_response(
+        "describe_network_acls", acls(["subnet-b"], ["subnet-a"]), DESCRIBE
+    )
+    stub.add_response("describe_network_acls", acls([], SUBNETS), DESCRIBE)
+    times = iter([1234.0, 1234.5])
+    slept = []
+    result = cut(
+        client,
+        SUBNETS,
+        FAULT_ACL,
+        clock=lambda: next(times),
+        parallel=False,
+        sleep=slept.append,
+    )
+    assert slept == [1.0]
+    # T0 is when the moves returned, not when the read-back agreed.
+    assert result.t0 == 1234.5
+    stub.assert_no_pending_responses()
+
+
+def test_cut_gives_up_when_still_not_cut(ec2):
+    client, stub = ec2
+    stub.add_response("describe_network_acls", acls(SUBNETS, []), DESCRIBE)
+    replace(stub, "subnet-a", "new-a")
+    replace(stub, "subnet-b", "new-b")
+    for _ in range(3):
+        stub.add_response(
+            "describe_network_acls", acls(["subnet-b"], ["subnet-a"]), DESCRIBE
+        )
+    now = iter([0.0, 0.0, 1.0, 2.0])
+    with pytest.raises(CutError, match=r"not on the fault ACL.*subnet-b"):
+        cut(
+            client,
+            SUBNETS,
+            FAULT_ACL,
+            parallel=False,
+            verify_for_s=2.0,
+            sleep=lambda _: None,
+            monotonic=lambda: next(now),
+        )
+    stub.assert_no_pending_responses()
 
 
 def test_cut_skips_subnets_already_cut(ec2):

@@ -74,11 +74,17 @@ def cut(
     *,
     clock: Callable[[], float] = time.time,
     parallel: bool = True,
+    verify_for_s: float = 30.0,
+    verify_every_s: float = 1.0,
+    sleep: Callable[[float], None] = time.sleep,
+    monotonic: Callable[[], float] = time.monotonic,
 ) -> CutResult:
     """Moves every subnet to `fault_acl_id` and returns T0.
 
-    Raises CutError if any subnet could not be moved or is not on the fault
-    ACL afterwards. The subnets that were moved stay moved.
+    Raises CutError if any subnet could not be moved, or is still not on the
+    fault ACL after `verify_for_s` seconds of reading it back. The subnets
+    that were moved stay moved. T0 does not wait for the read-back: the
+    moves have taken effect when the calls return.
     """
     if not subnet_ids:
         raise CutError("no subnets to cut")
@@ -116,10 +122,19 @@ def cut(
     if errors:
         raise CutError("cut incomplete: " + "; ".join(errors))
 
-    now = associations(ec2, subnet_ids)
-    not_cut = sorted(s for s, a in now.items() if a.acl_id != fault_acl_id)
-    if not_cut:
-        raise CutError(f"subnets not on the fault ACL after the cut: {not_cut}")
+    # Every move succeeded. EC2's describe calls are eventually consistent,
+    # so a read straight afterwards can still show the old ACL (it did for
+    # half the subnets in run 48510274006). Read again before giving up.
+    give_up_at = monotonic() + verify_for_s
+    while True:
+        now = associations(ec2, subnet_ids)
+        not_cut = sorted(s for s, a in now.items() if a.acl_id != fault_acl_id)
+        if not not_cut:
+            break
+        if monotonic() >= give_up_at:
+            raise CutError(f"subnets not on the fault ACL after the cut: {not_cut}")
+        log.info("ACL associations not updated yet for %s; reading again", not_cut)
+        sleep(verify_every_s)
     log.info(
         "cut %d subnets onto %s at %.3f, in %.2f s",
         len(subnet_ids),
