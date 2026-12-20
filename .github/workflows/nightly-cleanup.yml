@@ -4,9 +4,6 @@ name: nightly-cleanup
 # if anything tagged project=bix is left outside the long-lived stacks.
 
 on:
-  schedule:
-    # Monthly on the 1st: 21:30 UTC is 03:00 in India, when nobody is running a session.
-    - cron: "30 21 1 * *"
   workflow_dispatch:
     inputs:
       force:
